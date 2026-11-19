@@ -1,8 +1,9 @@
 # Fresh-cluster runbook — the whole ssc-demo environment
 
 Every step, in order, to stand the demo up on a cluster that has nothing on it
-but OpenShift GitOps. You run all of it; nothing here assumes anything was done
-for you.
+but OpenShift. `./pattern.sh make install` installs OpenShift GitOps, Vault and
+External Secrets, then the platform. You run all of it; nothing here assumes
+anything was done for you.
 
 `README.md` next to this file explains *why* each component is shaped the way it
 is. This file is the ordered list of commands.
@@ -16,8 +17,8 @@ re-syncing rather than installing.
 | | Hostname | Signed in as |
 |---|---|---|
 | Keycloak | `https://sso.<domain>` | `keycloak-initial-admin` Secret (operator-generated) |
-| GitLab | `https://gitlab-gitlab.<domain>` | `root` / `gitlabRootPassword` |
-| Quay | `https://quay.<domain>` | `quayadmin` / `quayAdminPassword` |
+| GitLab | `https://gitlab-gitlab.<domain>` | `root` / Vault `gitlab` `root-password` |
+| Quay | `https://quay.<domain>` | `quayadmin` / Vault `quay` `admin-password` |
 | Artifactory | `https://artifactory-artifactory.<domain>` | `admin` / §1 password |
 | RHTPA | `https://server-trusted-profile-analyzer.<domain>` | OIDC via Keycloak |
 | RHTAS | — (Fulcio/Rekor/TUF Services, no UI) | — |
@@ -91,20 +92,22 @@ If `oc get storagecluster -A` comes back empty — or errors with `the server
 doesn't have a resource type "storagecluster"`, which is the same answer on a
 cluster that has never had ODF — you have three options:
 
-1. **Let the app-of-apps install it.** Set `components.odf.enabled: true` in
-   your §4 overrides, with `storageClassName` pointing at a *block* class
-   (`gp3-csi` on AWS, `thin-csi` on vSphere) and `channel` matching the
-   cluster's OpenShift minor. See `components/odf/README.md`. Budget an extra
-   15–25 minutes, and read the note in `bootstrap-infra/values.yaml` about what
-   that does to the wave ordering before you decide where to put it.
+1. **Let the pattern install it.** In `variants/ssc/values-ssc.yaml` set
+   `disabled: false` on the `openshift-storage` namespace, the `odf`
+   subscription and the `odf` application together. Point
+   `charts/odf` `storageClassName` at a *block* class (`gp3-csi` on AWS,
+   `thin-csi` on vSphere) and keep the subscription channel on the cluster's
+   OpenShift minor (`stable-4.21` for 4.21). See `charts/odf/README.md`.
+   Budget an extra 15–25 minutes. ODF is wave 0, so Keycloak and GitLab wait
+   for Ceph.
 2. **Install ODF separately**, ahead of §5 — the same chart, staged by hand.
-   `components/odf/README.md` has the commands.
+   `charts/odf/README.md` has the commands.
 3. **Go without it**: read *Storage* in `README.md` for RHTPA's filesystem
-   fallback and turn Quay off (`components.quay.enabled: false`). Be aware the
-   fallback mounts one RWO PVC into two Deployments.
+   fallback and disable the `quay` subscription and the `quay` application.
+   Be aware the fallback mounts one RWO PVC into two Deployments.
 
 On a cluster that already has ODF — most Red Hat workshop clusters, including
-the reference cluster — leave `components.odf.enabled` at its default `false`.
+the reference cluster — leave all three ODF entries `disabled: true`.
 A second StorageCluster is not something you back out of cleanly.
 
 **Check whether the cluster already has a Keycloak, before anything else.**
@@ -119,20 +122,17 @@ oc -n kube-system get secret kubeadmin
 If an `OpenID` identity provider exists, your own user resolves through it, and
 there is no `kubeadmin` secret, then that Keycloak **is the cluster's login** —
 deleting it locks everyone out, and installing a second one alongside does not
-work because `applications.yaml` derives the issuer host as `sso.<domain>`,
-which its Route already holds. Use the bring-your-own path instead:
+work because the charts derive the issuer host as `sso.<domain>`,
+which its Route already holds. Use the bring-your-own path instead: in
+`variants/ssc/values-ssc.yaml` set the `keycloak` application to
+`disabled: true`, set the `keycloak-clients` application to `disabled: false`,
+and set `charts/rhtpa` `trustedProfileAnalyzer.oidc.realm` (and the same field
+on `charts/tpa-prerequisites`) to the realm that Keycloak already serves.
+Leave the `rhbk` subscription disabled as well, or a second operator install
+lands in the namespace you were trying to leave alone.
 
-```yaml
-components:
-  keycloak:
-    enabled: false
-    realm: <the realm it already serves>
-  keycloakClients:
-    enabled: true
-```
-
-See `components/keycloak-clients/README.md`. On a clean cluster, leave both at
-their defaults and the `keycloak` component installs its own.
+See `charts/keycloak-clients/README.md`. On a clean cluster, leave
+`keycloak-clients` disabled and the `keycloak` application installs its own.
 
 Egress needed: `charts.openshift.io`, `charts.jfrog.io`, `registry.redhat.io`,
 `quay.io`, `releases-docker.jfrog.io`, `github.com`, `redhat.com`,
@@ -160,21 +160,13 @@ oc -n artifactory get pods            # artifactory-0 8/8 Running
 curl -sk "https://$(oc -n artifactory get route artifactory -o jsonpath='{.spec.host}')/artifactory/api/system/ping"
 ```
 
-## 2. Point Argo CD at a repository you can push to
+## 2. Push the branch Argo CD will watch
 
-`bootstrap-infra/values.yaml` ships:
-
-```yaml
-gitops:
-  repoUrl: "https://github.com/lzspangler/ssc-demo.git"
-  revision: "ssc-demo"
-```
-
-Argo CD pulls the charts **and the Tekton YAML** from there, not from your
-working copy. Anything you change locally has no effect until it is pushed to
-the branch Argo is watching. If you are going to edit the pipelines — and §3
-says you probably are — fork or push a branch now and override both values in
-the file you create in §4.
+The pattern reads this clone's `origin` and the branch you install from. Argo
+CD pulls the charts and the Tekton YAML from there, not from your working
+copy. Anything you change locally has no effect until it is pushed. If you
+are going to edit the pipelines — and §3 says you probably are — fork or push
+a branch now, check it out, and install from that checkout.
 
 ## 3. Choose the AI backend  ← decide before installing
 
@@ -240,7 +232,7 @@ ObjectBucketClaim and `oidc-tpa-cli`; the CR reuses all three, and reads
 `storage` from `components.rhtpaOperator` so the two cannot disagree.
 
 Two things that will bite if you edit the CR, both in
-`components/rhtpa-operator/README.md`:
+`charts/rhtpa/README.md`:
 
 * The CRD declares `spec` with `x-kubernetes-preserve-unknown-fields` and no
   property schema, so the API server accepts **any** shape. A misspelt key is
@@ -257,81 +249,56 @@ migration section of that README. Budget time: an in-place 2.x -> 3.x data
 migration of a ~2.7 GB database measured around 90 minutes, and RHTPA is down
 for all of it.
 
-## 4. Write an uncommitted overrides file
+## 4. Copy the secrets file
 
-Five credentials have no default and must not reach git.
-
-```sh
-cat > /tmp/ssc-demo-values.yaml <<EOF
-deployer:
-  domain: ${DOMAIN}
-credentials:
-  keycloakDbPassword: $(openssl rand -hex 16)
-  gitlabRootPassword: $(openssl rand -hex 16)
-  tpaDbPassword: $(openssl rand -hex 16)
-  tpaCliClientSecret: $(openssl rand -hex 16)
-  quayAdminPassword: $(openssl rand -hex 16)
-EOF
-chmod 600 /tmp/ssc-demo-values.yaml
-```
-
-Add your fork from §2 if you made one:
-
-```yaml
-gitops:
-  repoUrl: "https://github.com/<you>/ssc-demo.git"
-  revision: "<your branch>"
-```
-
-And ODF, if §0 said you need it:
-
-```yaml
-components:
-  odf:
-    enabled: true
-    channel: stable-4.21      # must match the cluster's OpenShift minor
-    storageClassName: gp3-csi # a BLOCK class, not the demo's general-purpose one
-```
-
-**Keep this file.** `tpaCliClientSecret` is needed again in §8, and the other
-three are the only copies of the GitLab, Quay and database passwords.
-
-## 5. Create the Applications
+Five credentials have no default and must not reach git. Blank fields are
+generated into Vault. The cluster apps domain is discovered during install
+and injected as `global.localClusterDomain`.
 
 ```sh
-helm template ssc automation/gitops/bootstrap-infra \
-  -f /tmp/ssc-demo-values.yaml | oc apply -f -
+cp values-secret.yaml.template ~/values-secret-ssc-demo.yaml
+chmod 600 ~/values-secret-ssc-demo.yaml
 ```
 
-**Pushing chart changes does NOT update the cluster.** No Argo Application
-tracks `bootstrap-infra` itself — it is the layer that *creates* the Argo
-Applications, and it is only ever read at this `helm template` step. So after
-changing anything under `automation/gitops/bootstrap-infra/`, re-run the §5
-command to converge the cluster. `oc apply` makes it idempotent and adopts
-existing objects (e.g. a hand-made `spring-boot-example-dev`) in place; keep
-the private override from §4 somewhere DURABLE — `/tmp` is wiped on reboot
-(and macOS purges files unused for ~3 days), which silently deletes the only
-copy of the credentials. Keep it outside the repo (e.g. `~/.config/ssc-demo/`,
-`chmod 600`) so it cannot be committed by accident; it is needed for every
-re-render, not just the first. To apply only a slice of the chart, render with
-the full values and filter the output (e.g. just the `spring-boot-example-*`
-Applications) before piping to `oc apply` — useful when the override file is
-gone but only Applications that carry no credentials need updating.
+ODF, if §0 said you need it, is a values change in
+`variants/ssc/values-ssc.yaml` (namespace, subscription and application), not
+a line in the secrets file. Push that change before §5.
 
-Eleven Applications land at once; the sync waves serialise them.
+**Keep the secrets file.** `./pattern.sh make display-secrets-info` reprints
+it, and a reinstall loads the same file again. `/tmp` is the wrong place for
+it.
+
+## 5. Install the pattern
+
+```sh
+./pattern.sh make install
+./pattern.sh make display-secrets-info
+```
+
+The install loads `~/values-secret-ssc-demo.yaml` into Vault and applies the
+clustergroup. After that, Argo CD tracks this repo: push a change under
+`charts/`, `pipelines/` or `variants/` and the pattern reconciles it. You do
+not re-run a local `helm template`.
+
+`display-secrets-info` is how you read the GitLab root password and the Quay
+admin password afterwards. The dev, qa and prod Applications for the example
+app are created by `charts/app-environments` and stay ImagePullBackOff until
+the first build; that does not block the rest of the pattern.
+
+The sync waves serialise the Applications.
 
 ```
- 0  pipelines            OpenShift Pipelines operator
- 0  odf                  ONLY if components.odf.enabled — see §0
- 3  tekton-tasks, tekton-config
- 4  tekton-pipelines
+ 0  vault, external secrets, pipelines operator
+ 0  odf                  ONLY if you enabled it in values-ssc.yaml — see §0
+ 3  pipelines chart, tekton-tasks, tekton-config
+ 4  tekton-pipelines, rhbk operator
  5  keycloak, tekton-triggers
  8  gitlab               (imports the app repo from GitHub — slow)
-10  quay, rhtas, rhtpa-prerequisites
+ 8  quay operator, rhtas operator
+10  quay, rhtas, tpa-prerequisites, rhtpa operator
 15  rhtpa
+16  app-environments     dev/qa/prod; health is ignored until the first build
 ```
-
-Eleven, or twelve with ODF.
 
 A wave does not start until the previous one is Healthy, so one Application
 stuck in `Progressing` blocks everything behind it.
@@ -339,7 +306,7 @@ stuck in `Progressing` blocks everything behind it.
 ## 6. Watch it converge
 
 ```sh
-watch "oc -n openshift-gitops get applications -l app.kubernetes.io/part-of=ssc-demo \
+watch "oc -n openshift-gitops get applications -l validatedpatterns.io/pattern=ssc-demo \
   -o custom-columns='NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status'"
 ```
 
@@ -388,24 +355,20 @@ application repository, not the root PAT. `scm-auth-gitops-secret` holds a
 second one scoped to the gitops repository — a GitLab project-bot user cannot
 be shared across projects, so `gitops-cd-dev` needs its own token there.
 
-## 8. Create the three remaining secrets by hand
+## 8. Create the two remaining secrets by hand
 
-### a. `tpa-secret` — RHTPA credentials for the Tekton tasks
+### a. `tpa-secret` is already written
 
-The same `tpa-cli` client secret from §4, in the shape
-`upload-sbom-to-trustification` requires. All four keys are mandatory.
+`charts/pipelines` creates `tpa-secret` from Vault. Confirm it before the
+first build:
 
 ```sh
-oc -n $NS create secret generic tpa-secret \
-  --from-literal=bombastic_api_url="https://server-trusted-profile-analyzer.${DOMAIN}" \
-  --from-literal=oidc_issuer_url="https://sso.${DOMAIN}/realms/backstage" \
-  --from-literal=oidc_client_id=tpa-cli \
-  --from-literal=oidc_client_secret='<tpaCliClientSecret from §4>' \
-  --dry-run=client -o yaml | oc apply -f -
+oc -n $NS get secret tpa-secret
 ```
 
-A wrong secret here is invisible until a build reaches the upload step and the
-token request comes back 401.
+A wrong `oidc_client_secret` is invisible until a build reaches the upload
+step and the token request comes back 401. The Keycloak chart's align Job
+copies the same Vault value onto the `tpa-cli` client.
 
 ### b. `ai-agent-secret` — the AI backend key
 
@@ -564,8 +527,8 @@ commands; each trigger's cel filter picks its command.
   `pipelines/tasks/deploy-app-under-test.yaml` (the ephemeral app-under-test
   RBAC) hardcode it — as a `ClusterRoleBinding` subject and a namespaced
   `Role`/`RoleBinding` respectively — and plain-YAML Applications cannot
-  template it. `bootstrap-infra` fails the render with an explanation if you
-  change one without the other.
+  template it. Change the namespace in `variants/ssc/values-ssc.yaml` only
+  together with those two files.
 * **Ephemeral test resources can outlive a hard PipelineRun timeout.** The
   functional test-generation pipeline deploys the app under test as ephemeral
   Deployment/Service/ImageStream in `tssc-app-ci`; `cleanup-app-under-test`
@@ -585,13 +548,13 @@ commands; each trigger's cel filter picks its command.
 ## Tearing it down
 
 ```sh
-helm template ssc automation/gitops/bootstrap-infra \
-  -f /tmp/ssc-demo-values.yaml | oc delete -f - --ignore-not-found
+./pattern.sh make uninstall
 oc delete -f automation/gitops/artifactory/application-artifactory.yaml --ignore-not-found
 oc delete ns gitlab keycloak quay-registry trusted-artifact-signer \
-             trusted-profile-analyzer artifactory tssc-app-ci --ignore-not-found
+             trusted-profile-analyzer artifactory tssc-app-ci vault \
+             external-secrets external-secrets-operator --ignore-not-found
 ```
 
-Deleting the Applications leaves the operator Subscriptions in
-`openshift-operators` and the ODF BackingStore patch in place; both are
-harmless and both are reapplied by a reinstall.
+`make uninstall` is the framework's experimental uninstall. Artifactory is
+not part of the pattern, so it is removed separately. Operator Subscriptions
+left in `openshift-operators` are harmless and a reinstall reapplies them.

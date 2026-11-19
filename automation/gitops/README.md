@@ -1,70 +1,52 @@
 # ssc-demo platform — GitOps install
 
-Everything the supply-chain demo needs, other than the pipelines themselves,
-installed by Argo CD onto a cluster that already has OpenShift GitOps running.
+Everything the supply-chain demo needs, other than Artifactory, is a Validated
+Pattern. `./pattern.sh make install` installs OpenShift GitOps, Vault and
+External Secrets, then Argo CD syncs the clustergroup in
+`variants/ssc/values-ssc.yaml`.
 
-| Component | Where the chart comes from | What it gives the demo |
+| Component | Chart | What it gives the demo |
 |---|---|---|
-| `components/pipelines` | this repo | OpenShift Pipelines (Tekton) operator |
-| `pipelines/` (repo root) | this repo, applied as plain YAML | the demo's 23 Tasks, 5 Pipelines, the issue-comment Triggers and `ai-agent-config` |
-| `components/keycloak` | vendored from `redhat-ads-tech/ocp-app-platform-demo-helm` v1.4.2 | the `backstage` realm; `tpa-cli` / `tpa-frontend` / `trusted-artifact-signer` clients |
-| `components/gitlab` | vendored from the same, heavily reworked | the application repository, the CVE issue board, the `/remediate` webhook, and the pipeline's SCM credential |
-| `components/quay` | vendored from the same, plus the robot-account wiring | the registry application images are published to, and the `quay-push` credential the pipelines push with |
-| `components/rhtas` | vendored from the same | Fulcio / Rekor / CTlog / TSA / TUF for keyless signing |
-| `components/rhtpa/tpa-prerequisites` | vendored from the same | RHTPA's Postgres, OIDC secret and S3 bucket |
-| `components/rhtpa-operator` | RHTPA operator (`TrustedProfileAnalyzer`, `rhtpa.io/v1`), channel `stable-v3` | SBOM ingest, vulnerability analysis, backport/fix-version lookup. The only RHTPA install path — required for Exploit Intelligence |
+| OpenShift Pipelines operator | clustergroup subscription | the Tekton CRDs |
+| `charts/pipelines` | this repo | cluster-defaults Job and the `tpa-secret` ExternalSecret |
+| `pipelines/` (repo root) | kustomize | the demo's Tasks, Pipelines, issue-comment Triggers and `ai-agent-config` |
+| `charts/keycloak` | vendored from `redhat-ads-tech/ocp-app-platform-demo-helm` v1.4.2 | the `backstage` realm; `tpa-cli` / `tpa-frontend` / `trusted-artifact-signer` clients |
+| `charts/gitlab` | vendored from the same, heavily reworked | the application repository, the CVE issue board, the `/remediate` webhook, and the pipeline's SCM credential |
+| `charts/quay` | vendored from the same, plus the robot-account wiring | the registry application images are published to, and the `quay-push` credential the pipelines push with |
+| `charts/rhtas` | vendored from the same | Fulcio / Rekor / CTlog / TSA / TUF for keyless signing |
+| `charts/tpa-prerequisites` | vendored from the same | RHTPA's Postgres, OIDC secret and S3 bucket |
+| `charts/rhtpa` | RHTPA operator (`TrustedProfileAnalyzer`, `rhtpa.io/v1`), channel `stable-v3` | SBOM ingest, vulnerability analysis, backport/fix-version lookup |
 | `artifactory/` | `https://charts.jfrog.io`, chart `artifactory-oss` | the Maven mirror. **Separate install — see `artifactory/INSTALL.md`.** |
 
-`bootstrap-infra` is the app-of-apps. Artifactory is deliberately not part of
-it: it has its own runbook, its own secrets and its own `oc apply` ordering,
-and it already works.
+Artifactory stays out of the pattern: it has its own runbook, its own secrets
+and its own `oc apply` ordering.
 
 ## The Tekton layer
 
-The operator and the pipelines it runs are installed separately, because they
-are separate problems: `components/pipelines` is a Helm chart that subscribes
-to the operator, and the demo's own Tekton resources are plain YAML applied
-straight from `pipelines/` at the repo root — the same files
+The operator is a clustergroup Subscription. The demo's own Tekton resources
+are kustomize directories at the repo root — the same files
 `pipelines/README.md` documents, not a copy. Four Applications, one per
 directory:
 
 | Application | Source | Wave |
 |---|---|---|
-| `ssc-tekton-tasks` | `pipelines/tasks/` — 23 Tasks | 3 |
-| `ssc-tekton-config` | `pipelines/config/ai-agent-config.yaml` | 3 |
-| `ssc-tekton-pipelines` | `pipelines/pipelines/` — the 4 agentic pipelines + one `maven-build-ci` | 4 |
-| `ssc-tekton-triggers` | `pipelines/triggers/` — EventListener, bindings, templates, RBAC, Route | 5 |
+| `tekton-tasks` | `pipelines/tasks/` | 3 |
+| `tekton-config` | `pipelines/config/` — agent skills and `ai-agent-config` | 3 |
+| `tekton-pipelines` | `pipelines/pipelines/` — the agentic pipelines, `ci-build-publish` and the gitops promotions | 4 |
+| `tekton-triggers` | `pipelines/triggers/` — EventListener, bindings, templates, RBAC, Route | 5 |
 
-Together they replace steps 3 and 5 of `pipelines/README.md`'s *One-time
-setup* and step 4 of its trigger setup.
-
-**Pick your `maven-build-ci`.** `pipelines/pipelines/` contains three files
-that all declare `metadata.name: maven-build-ci`, and Argo CD fails an
-Application whose directory yields two resources with the same identity. Set
-`components.tekton.mavenBuildPipeline` to exactly one:
-
-| Value | Pipeline |
-|---|---|
-| `maven-build-ci-pipeline-ai.yaml` (default) | build + sign + SBOM + the AI/RHTPA scan chain |
-| `maven-build-ci-pipeline.yaml` | build + sign + SBOM + ACS gates |
-| `maven-build-ci-pipeline-no-acs.yaml` | as above with the ACS gates removed |
-
-All three reference only Tasks that `ssc-tekton-tasks` installs, so switching
-is a values change and a re-sync.
-
-**`pipelineNamespace` is effectively fixed at `tssc-app-ci`.**
+**`pipelineNamespace` is fixed at `tssc-app-ci`.**
 `pipelines/triggers/agentic-issue-triggers.yaml` hardcodes that namespace as
-the `ClusterRoleBinding` subject, and a plain-YAML Application cannot template
-it. `bootstrap-infra` fails the render with an explanatory message if you
-change one without the other, rather than letting you install an EventListener
-that cannot reach the `cel` and `gitlab` ClusterInterceptors.
+the `ClusterRoleBinding` subject. A kustomize Application cannot template it,
+so changing the namespace in `variants/ssc/values-ssc.yaml` without editing
+that file installs an EventListener that cannot reach the `cel` and `gitlab`
+ClusterInterceptors.
 
-**Secrets stay out of it.** `pipelines/secrets/*.example.yaml` is never synced
-— those are `REPLACE_ME` templates, and applying them would overwrite a live
-credential with a placeholder. `ai-agent-secret`, `maven-settings` and
-`tpa-secret` are created by hand (steps 5–7 below). `scm-auth-secret`,
-`scm-auth-gitops-secret` and `gitlab-webhook-secret`, which used to be manual,
-are now minted by the GitLab seeding job.
+**Two secrets stay out of git.** `ai-agent-secret` and `maven-settings` are
+created by hand (steps 5 and 6 below). `tpa-secret` is an ExternalSecret in
+`charts/pipelines`, filled from Vault. `scm-auth-secret`,
+`scm-auth-gitops-secret` and `gitlab-webhook-secret` are minted by the GitLab
+seeding job. `pipelines/secrets/*.example.yaml` is not part of any kustomization.
 
 ## Where this came from
 
@@ -88,18 +70,20 @@ Per-component deviations are documented at the top of each chart's
 
 ## Prerequisites
 
-* `oc` logged in as cluster-admin.
-* OpenShift GitOps installed, with the default `openshift-gitops` Argo CD
-  running and its application-controller holding cluster-admin (the default).
+* `oc` logged in as cluster-admin, and `podman` on the workstation
+  (`pattern.sh` runs the install inside the Validated Patterns utility
+  container).
+* The branch you are installing is pushed. Argo CD reads origin, not your
+  working copy.
 * A default RWO StorageClass. The install provisions PVCs for GitLab (10Gi),
   its Postgres and Redis, Keycloak's Postgres (5Gi) and RHTPA's Postgres
   (20Gi).
 * **OpenShift Data Foundation.** Two components want NooBaa buckets: RHTPA's
   default S3 storage, and Quay's managed object storage. See *Storage* below
   for RHTPA's alternative; Quay has none short of turning it off.
-* Egress to `charts.openshift.io`, `registry.redhat.io`, `quay.io`,
-  `github.com` (the GitLab import and two of RHTPA's importers clone from
-  there) and `redhat.com` (the CSAF importer).
+* Egress to `charts.validatedpatterns.io`, `charts.openshift.io`,
+  `registry.redhat.io`, `quay.io`, `github.com` (the GitLab import and two of
+  RHTPA's importers clone from there) and `redhat.com` (the CSAF importer).
 
 ## Install
 
@@ -109,73 +93,56 @@ Per-component deviations are documented at the top of each chart's
 > below are the platform-only subset, kept here because the rest of this file
 > explains them.
 
-### 1. Collect the cluster domain
+### 1. Secrets
+
+Copy the template. Blank fields are generated into Vault on install. The copy
+stays outside the repo (`values-secret*` is gitignored; the template is not).
 
 ```sh
-oc get ingresses.config/cluster -o jsonpath='{.spec.domain}'
+cp values-secret.yaml.template ~/values-secret-ssc-demo.yaml
+chmod 600 ~/values-secret-ssc-demo.yaml
 ```
 
-### 2. Write an uncommitted overrides file
+That file holds the Keycloak database password, the GitLab root password, the
+RHTPA database password, the Quay admin password, and the `tpa-cli` client
+secret. The cluster apps domain is discovered at install time and injected as
+`global.localClusterDomain`; nothing in the secret file sets it.
 
-Four credentials have no sensible default and must not live in git. Put them,
-with the domain, in a file you keep out of the repository:
+### 2. Install the pattern
 
 ```sh
-cat > /tmp/ssc-demo-values.yaml <<EOF
-deployer:
-  domain: $(oc get ingresses.config/cluster -o jsonpath='{.spec.domain}')
-credentials:
-  keycloakDbPassword: $(openssl rand -hex 16)
-  gitlabRootPassword: $(openssl rand -hex 16)
-  tpaDbPassword: $(openssl rand -hex 16)
-  tpaCliClientSecret: $(openssl rand -hex 16)
-  quayAdminPassword: $(openssl rand -hex 16)
-EOF
-chmod 600 /tmp/ssc-demo-values.yaml
+./pattern.sh make install
+./pattern.sh make display-secrets-info
 ```
 
-Keep this file. `tpaCliClientSecret` in particular is needed again in step 5,
-`gitlabRootPassword` is how you log into GitLab as root, and
-`quayAdminPassword` is how you log into Quay as `quayadmin`.
+`display-secrets-info` prints the generated passwords. GitLab's root password
+is `gitlab` / `root-password`. Quay's `quayadmin` password is `quay` /
+`admin-password`.
 
-If you want a `maven-build-ci` other than the AI one, add it here too:
-
-```yaml
-components:
-  tekton:
-    mavenBuildPipeline: maven-build-ci-pipeline.yaml
-```
-
-### 3. Create the Applications
-
-```sh
-helm template ssc automation/gitops/bootstrap-infra \
-  -f /tmp/ssc-demo-values.yaml | oc apply -f -
-```
-
-The waves then run themselves: pipelines operator (0) → Tekton tasks + config
-(3) → Tekton pipelines (4) → keycloak + Tekton triggers (5) → gitlab (8) →
-quay + rhtas + rhtpa-prerequisites (10) → rhtpa (15). A wave does not start
+The waves then run themselves: Vault, External Secrets and the pipelines
+operator (0) → Tekton tasks + config (3) → Tekton pipelines and the Keycloak
+operator (4) → keycloak + Tekton triggers (5) → gitlab and the Quay and RHTAS
+operators (8) → quay + rhtas + tpa-prerequisites (10) → rhtpa (15) → the
+example application's dev/qa/prod Applications (16). A wave does not start
 until the previous one is Healthy, so an Application stuck in Progressing
 blocks everything after it.
 
-The Tekton Applications usually fail their first sync or two — the operator's
-CRDs are still being installed when wave 3 is reached. That is what the
-30-attempt retry and `SkipDryRunOnMissingResource` are for; leave them alone
-and they converge.
+The dev/qa/prod Applications sit ImagePullBackOff until the first build
+publishes an image. They are annotated `ignore-healthcheck`, so that does not
+block the pattern.
 
 ```sh
-oc -n openshift-gitops get applications -l app.kubernetes.io/part-of=ssc-demo
+oc -n openshift-gitops get applications -l validatedpatterns.io/pattern=ssc-demo
 ```
 
 Expect 20–30 minutes for the operators and GitLab, then hours for RHTPA's
 first full ingest of the CVE, OSV and CSAF feeds.
 
-### 4. Check what the seeding jobs wrote
+### 3. Check what the seeding jobs wrote
 
-Two Applications write credentials into the pipeline namespace for you —
-between them they cover every secret the demo used to need by hand except the
-three in steps 5–7.
+Two Applications write credentials into the pipeline namespace for you.
+`tpa-secret` is written by the pipelines chart. What is left to create by
+hand is `ai-agent-secret` and `maven-settings`.
 
 ```sh
 oc -n gitlab        get job initialize-gitlab
@@ -201,27 +168,23 @@ command should list it on the `pipeline` ServiceAccount. That link is what lets
 a PipelineRun set `output-image` and have `buildah-rhtap` push without naming a
 credential. Images land at
 `quay.<domain>/tssc/<component>:<revision>`; sign in to the console at
-`https://quay.<domain>` as `quayadmin` with `quayAdminPassword` from step 2.
+`https://quay.<domain>` as `quayadmin` with the `quay` / `admin-password`
+value from `./pattern.sh make display-secrets-info`.
 
-### 5. Finish the RHTPA credential
+### 5. Confirm `tpa-secret`
 
-`tpa-cli`'s client secret reaches Keycloak and RHTPA through the chart, but the
-Tekton tasks read it from their own Secret, which is not managed here. The
-pipelines pass `tpa-secret` as `TRUSTIFICATION_SECRET_NAME`, and
-`upload-sbom-to-trustification` requires exactly these four keys:
+`charts/pipelines` writes `tpa-secret` in `tssc-app-ci` from Vault
+(`secret/data/global/tpa-cli`, field `client-secret`). The same value is
+written into `oidc-tpa-cli` for RHTPA. A Job in the Keycloak chart copies it
+onto the `tpa-cli` client, because the realm import fills an empty client
+secret with a random value and Argo is told to ignore that field.
 
 ```sh
-DOMAIN=$(oc get ingresses.config/cluster -o jsonpath='{.spec.domain}')
-oc -n tssc-app-ci create secret generic tpa-secret \
-  --from-literal=bombastic_api_url="https://server-trusted-profile-analyzer.${DOMAIN}" \
-  --from-literal=oidc_issuer_url="https://sso.${DOMAIN}/realms/backstage" \
-  --from-literal=oidc_client_id=tpa-cli \
-  --from-literal=oidc_client_secret='<tpaCliClientSecret from step 2>' \
-  --dry-run=client -o yaml | oc apply -f -
+oc -n tssc-app-ci get secret tpa-secret
 ```
 
-A wrong `oidc_client_secret` here is invisible until a build reaches the
-upload step and the token request comes back 401.
+A wrong `oidc_client_secret` is invisible until a build reaches the upload
+step and the token request comes back 401.
 
 ### 6. Create the AI backend credential
 
@@ -274,22 +237,21 @@ That is the default here.
 
 Quay wants a NooBaa bucket too, raised by its operator from the managed
 `objectstorage` component. Unlike RHTPA it has no filesystem fallback worth
-having, so on a cluster without ODF the answer is
-`components.quay.enabled: false` plus an `output-image` on some other registry.
+having, so on a cluster without ODF disable
+the `quay` subscription and the `quay` application in
+`variants/ssc/values-ssc.yaml`, plus an `output-image` on some other registry.
 Quay's Application also ships a pre-flight Job that raises the default
 BackingStore's memory from ODF's 256Mi to 1Gi — below ~400Mi the agent pod is
-rejected and no bucket is ever provisioned. See `components/quay/README.md`.
+rejected and no bucket is ever provisioned. See `charts/quay/README.md`.
 
-Without ODF, switch to filesystem storage **in both places at once** —
-`components.rhtpa.storage.type` drives the RHTPA chart, and the prerequisites
-chart only skips the bucket when it sees the same value:
+Without ODF, switch to filesystem storage **in both charts at once**.
+`charts/rhtpa` `trustedProfileAnalyzer.storage.type` and
+`charts/tpa-prerequisites` `storage.type` must agree, because the prerequisites
+chart only skips the bucket when it sees `filesystem`:
 
 ```yaml
-components:
-  rhtpa:
-    storage:
-      type: filesystem
-      storageClassName: <an RWX class>
+storage:
+  type: filesystem
 ```
 
 Be aware of what you are accepting. Chart 1.2.6 mounts one PVC, named
@@ -307,13 +269,13 @@ S3 is the path the reference cluster uses and the one to prefer.
 Two routes in this platform need HAProxy's `timeout server` raised from its
 30 s default, for reasons documented where they are set:
 
-* **RHTPA** (`bootstrap-infra/values.yaml`, `components.rhtpa.routeTimeout`) —
+* **RHTPA** (`charts/rhtpa/values.yaml`, `trustedProfileAnalyzer.routeTimeout`) —
   `/purl/recommend` cannot complete inside 30 s at any batch size. RHTPA's
   Route is generated from an Ingress by the ingress-to-route controller and
   carries an `ownerReference`, so annotating the Route directly is reverted;
   the annotation goes on the Ingress through the chart's
   `ingress.additionalAnnotations`.
-* **GitLab** (`components/gitlab/templates/rt-gitlab.yaml`) — the seeding job's
+* **GitLab** (`charts/gitlab/templates/rt-gitlab.yaml`) — the seeding job's
   repository import is a server-side clone of a GitHub repository held open on
   the API connection, and the pipeline pushes remediation branches through the
   same Route. This Route is created directly, so the annotation sits on it.
@@ -350,6 +312,6 @@ Artifactory note in `pipelines/README.md`.
   side is that `selfHeal` will revert a `oc edit task ...`, and anything that
   needs to vary per cluster (the hardcoded trigger namespace, the stale RHTAS
   defaults on `maven-build-ci-pipeline-ai.yaml`) has to be fixed in the file.
-* **`components/lightwell-repo`** is the older Nexus-based artifact repository.
-  It is not wired into `bootstrap-infra` — Artifactory replaced it — and is
-  left in the tree only for reference.
+* **`charts/lightwell-repo`** is the older Nexus-based artifact repository.
+  Its Application is `disabled: true` in `variants/ssc/values-ssc.yaml` —
+  Artifactory replaced it — and is left in the tree only for reference.

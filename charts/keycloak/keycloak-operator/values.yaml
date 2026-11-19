@@ -1,0 +1,25 @@
+nameOverride: "keycloak"
+fullnameOverride: ""
+
+namespace: ""
+
+keycloak:
+  # The pattern's clustergroup subscriptions install rhbk-operator and create
+  # the OperatorGroup. Rendering them here as well gives the namespace two
+  # OperatorGroups, which puts every operator in it into an error state.
+  operatorGroup:
+    create: false
+  subscription:
+    enabled: false
+    channel: stable-v24
+    installPlanApproval: Automatic
+    name: rhbk-operator
+    source: redhat-operators
+    sourceNamespace: openshift-marketplace
+
+argocd:
+  enabled: true
+  operatorgroup:
+    syncwave: "-3"
+  operator:
+    syncwave: "-2"

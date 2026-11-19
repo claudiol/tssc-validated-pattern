@@ -1,0 +1,28 @@
+# Rendered by Argo CD with global.localClusterDomain injected. The stub lets
+# `helm template` succeed away from a cluster.
+global:
+  localClusterDomain: apps.example.com
+
+argocd:
+  namespace: openshift-gitops
+
+gitlab:
+  namespace: gitlab
+
+project: ssc
+
+gitGroup: development
+gitopsRepo: spring-boot-example-gitops
+revision: main
+chartPath: app/spring-boot-example
+
+environments:
+  - name: dev
+    namespace: spring-boot-example-dev
+    valuesFile: environments/dev/values.yaml
+  - name: qa
+    namespace: spring-boot-example-qa
+    valuesFile: environments/qa/values.yaml
+  - name: prod
+    namespace: spring-boot-example-prod
+    valuesFile: environments/prod/values.yaml

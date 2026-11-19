@@ -1,0 +1,10 @@
+charts/*/charts/
+*~
+*.swp
+*.swo
+values-secret*
+!values-secret.yaml.template
+.*.expected.yaml
+pattern-vault.init
+vault.init
+super-linter.log

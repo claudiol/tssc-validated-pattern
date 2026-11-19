@@ -1,0 +1,15 @@
+dependencies:
+- name: keycloak-operator
+  repository: file://keycloak-operator
+  version: 0.1.0
+- name: keycloak-db
+  repository: file://keycloak-db
+  version: 0.1.0
+- name: keycloak
+  repository: file://keycloak
+  version: 0.1.0
+- name: keycloak-realm-import
+  repository: file://keycloak-realm-import
+  version: 0.1.0
+digest: sha256:4802baa95ff2c6b30998d4bee06a1b4ffa3b83eb45adb346475c2bc8917ea287
+generated: "2026-11-14T12:39:05.921778986-07:00"

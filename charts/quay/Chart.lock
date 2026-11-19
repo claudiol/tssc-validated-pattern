@@ -1,0 +1,9 @@
+dependencies:
+- name: quay-operator
+  repository: file://quay-operator
+  version: 0.1.0
+- name: quay-registry
+  repository: file://quay-registry
+  version: 0.1.0
+digest: sha256:508ab2e8f6c20c8b32a18faf8b9bfa8cd78df0c99d90d2552140a05313469842
+generated: "2026-11-14T12:39:06.092742608-07:00"

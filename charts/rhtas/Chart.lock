@@ -1,0 +1,9 @@
+dependencies:
+- name: rhtas-operator
+  repository: file://rhtas-operator
+  version: 0.1.0
+- name: trusted-artifact-signer
+  repository: file://trusted-artifact-signer
+  version: 0.1.0
+digest: sha256:80a9cc0e26f84b788f518116e644c3fec9218e1f1874886fd082715d3432230f
+generated: "2026-11-14T12:39:06.248495196-07:00"

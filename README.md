@@ -15,6 +15,13 @@ The Red Hat Lightwell public demo repositories used include:
 | Java OSV Advisories | https://packages.redhat.com/api/pulp-content/public-lightwell-demo/osv/java/remediated/ |   
 
 
-# Setup Guide  
+# Setup Guide
 
-Refer to the [runbook](automation/gitops/RUNBOOK.md)
+The platform is a Validated Pattern. From a cluster-admin login, with the branch pushed:
+
+```sh
+cp values-secret.yaml.template ~/values-secret-ssc-demo.yaml
+./pattern.sh make install
+```
+
+The ordered steps, including Artifactory and the two secrets that stay manual, are in the [runbook](automation/gitops/RUNBOOK.md).

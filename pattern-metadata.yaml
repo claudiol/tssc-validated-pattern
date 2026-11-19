@@ -1,0 +1,28 @@
+metadata_version: "1.0"
+name: ssc-demo
+description: Single-cluster supply-chain demo on the Validated Patterns framework
+pattern_version: "1.0"
+display_name: SSC Demo
+repo_url: https://github.com/claudiol/ssc-demo
+tier: sandbox
+owners:
+  - claudiol
+requirements:
+  hub:
+    compute:
+      platform:
+        aws:
+          replicas: 3
+          type: m5.2xlarge
+    controlPlane:
+      platform:
+        aws:
+          replicas: 3
+          type: m5.xlarge
+extra_features:
+  hypershift_support: false
+  spoke_support: false
+variants:
+  - name: ssc
+    default: true
+    description: Single OpenShift cluster with the supply-chain platform

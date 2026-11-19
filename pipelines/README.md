@@ -1100,7 +1100,7 @@ and every CVE that still range-matches it along with the advisory that clears it
 To add another backport: drop an OSV record and a catalog SBOM into `data/`, add
 the `"<base purl>|<remediated purl>"` pair to `PAIRS` in the script, and re-run
 it. Keep the `LW-DEMO-001x` id range clear of the synthetic workshop seeds in
-`automation/gitops/components/lightwell-repo/files/seed/`, which already use
+`charts/lightwell-repo/files/seed/`, which already use
 `LW-DEMO-0001` and `-0002`.
 
 #### Why the pipeline needs a VEX suppression pass

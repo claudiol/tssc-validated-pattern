@@ -1,0 +1,8 @@
+apiVersion: v2
+name: app-environments
+description: >-
+  Argo CD Applications for the example application's dev, qa and prod
+  environments. Their gitops repository is created by the GitLab seeding job,
+  so the URL can only be known once the cluster domain is known.
+type: application
+version: 0.1.0

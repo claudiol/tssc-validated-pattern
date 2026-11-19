@@ -1,0 +1,239 @@
+{{- if .Values.alignTpaCli.enabled }}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: tpa-cli
+  labels:
+    app.kubernetes.io/part-of: ssc-demo
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  refreshInterval: {{ .Values.secretStore.refreshInterval }}
+  secretStoreRef:
+    name: {{ .Values.secretStore.name }}
+    kind: {{ .Values.secretStore.kind }}
+  target:
+    name: tpa-cli
+    template:
+      engineVersion: v2
+      type: Opaque
+      data:
+        client-secret: "{{ `{{ .client_secret }}` }}"
+  data:
+    - secretKey: client_secret
+      remoteRef:
+        key: {{ .Values.secretStore.cliVaultKey }}
+        property: client-secret
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: align-tpa-cli
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: align-tpa-cli
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+rules:
+  - apiGroups: ["k8s.keycloak.org"]
+    resources: ["keycloakrealmimports"]
+    verbs: ["get", "list", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: align-tpa-cli
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: align-tpa-cli
+subjects:
+  - kind: ServiceAccount
+    name: align-tpa-cli
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: align-tpa-cli
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+data:
+  align.py: |
+    import json
+    import os
+    import ssl
+    import time
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    REALM = os.environ["REALM"]
+    CLIENT_ID = os.environ["CLIENT_ID"]
+    KEYCLOAK = os.environ["KEYCLOAK_URL"].rstrip("/")
+    NAMESPACE = os.environ["NAMESPACE"]
+    CR_NAME = os.environ["CR_NAME"]
+    SECRET = open("/etc/tpa-cli/client-secret").read().strip()
+    DEADLINE = time.time() + int(os.environ.get("TIMEOUT_SECONDS", "900"))
+
+    def kube(method, path, body=None, content_type="application/json"):
+        token = open("/var/run/secrets/kubernetes.io/serviceaccount/token").read()
+        ctx = ssl.create_default_context(cafile="/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")
+        data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
+        req = urllib.request.Request(
+            "https://kubernetes.default.svc" + path,
+            data=data,
+            method=method,
+            headers={"Authorization": "Bearer " + token, "Content-Type": content_type},
+        )
+        with urllib.request.urlopen(req, context=ctx, timeout=30) as resp:
+            raw = resp.read()
+            return json.loads(raw) if raw else None
+
+    def http(method, url, body=None, token=None, form=False):
+        data = None
+        headers = {}
+        if body is not None:
+            if form:
+                data = urllib.parse.urlencode(body).encode()
+                headers["Content-Type"] = "application/x-www-form-urlencoded"
+            else:
+                data = json.dumps(body).encode()
+                headers["Content-Type"] = "application/json"
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        req = urllib.request.Request(url, data=data, method=method, headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            raw = resp.read()
+            return json.loads(raw) if raw else None
+
+    def wait(label, fn):
+        while True:
+            try:
+                value = fn()
+                if value:
+                    return value
+            except Exception as exc:
+                print("%s: %s" % (label, exc), flush=True)
+            if time.time() > DEADLINE:
+                raise SystemExit("%s timed out" % label)
+            time.sleep(10)
+
+    admin_user = open("/etc/keycloak-admin/username").read().strip()
+    admin_password = open("/etc/keycloak-admin/password").read().strip()
+
+    def token():
+        payload = http(
+            "POST",
+            KEYCLOAK + "/realms/master/protocol/openid-connect/token",
+            body={
+                "grant_type": "password",
+                "client_id": "admin-cli",
+                "username": admin_user,
+                "password": admin_password,
+            },
+            form=True,
+        )
+        return payload["access_token"]
+
+    def patch_cr():
+        cr = kube(
+            "GET",
+            "/apis/k8s.keycloak.org/v2alpha1/namespaces/%s/keycloakrealmimports/%s" % (NAMESPACE, CR_NAME),
+        )
+        clients = cr["spec"]["realm"]["clients"]
+        index = next(i for i, client in enumerate(clients) if client.get("clientId") == CLIENT_ID)
+        if clients[index].get("secret") == SECRET:
+            return True
+        patch = json.dumps(
+            [{"op": "replace", "path": "/spec/realm/clients/%d/secret" % index, "value": SECRET}]
+        ).encode()
+        kube(
+            "PATCH",
+            "/apis/k8s.keycloak.org/v2alpha1/namespaces/%s/keycloakrealmimports/%s" % (NAMESPACE, CR_NAME),
+            body=patch,
+            content_type="application/json-patch+json",
+        )
+        return True
+
+    def align_client():
+        access = token()
+        found = http(
+            "GET",
+            KEYCLOAK + "/admin/realms/%s/clients?clientId=%s" % (REALM, urllib.parse.quote(CLIENT_ID)),
+            token=access,
+        )
+        if not found:
+            return None
+        client = found[0]
+        client["secret"] = SECRET
+        http(
+            "PUT",
+            KEYCLOAK + "/admin/realms/%s/clients/%s" % (REALM, client["id"]),
+            body=client,
+            token=access,
+        )
+        return True
+
+    wait("KeycloakRealmImport", patch_cr)
+    wait("Keycloak client", align_client)
+    print("tpa-cli client secret matches Vault", flush=True)
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: align-tpa-cli
+  annotations:
+    argocd.argoproj.io/sync-wave: "6"
+    argocd.argoproj.io/sync-options: Replace=true,Force=true
+spec:
+  backoffLimit: 5
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: align-tpa-cli
+      containers:
+        - name: align
+          image: {{ .Values.alignTpaCli.image }}
+          command: ["python3", "-I", "/scripts/align.py"]
+          env:
+            - name: REALM
+              value: {{ .Values.alignTpaCli.realm | quote }}
+            - name: CLIENT_ID
+              value: {{ .Values.alignTpaCli.clientId | quote }}
+            - name: CR_NAME
+              value: {{ .Values.alignTpaCli.realm | quote }}
+            - name: KEYCLOAK_URL
+              value: {{ .Values.alignTpaCli.keycloakUrl | quote }}
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: TIMEOUT_SECONDS
+              value: {{ .Values.alignTpaCli.timeoutSeconds | quote }}
+          volumeMounts:
+            - name: script
+              mountPath: /scripts
+            - name: tpa-cli
+              mountPath: /etc/tpa-cli
+              readOnly: true
+            - name: keycloak-admin
+              mountPath: /etc/keycloak-admin
+              readOnly: true
+      volumes:
+        - name: script
+          configMap:
+            name: align-tpa-cli
+        - name: tpa-cli
+          secret:
+            secretName: tpa-cli
+        - name: keycloak-admin
+          secret:
+            secretName: {{ .Values.alignTpaCli.adminSecret }}
+{{- end }}

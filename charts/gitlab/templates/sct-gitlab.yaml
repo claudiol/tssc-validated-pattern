@@ -1,0 +1,30 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  labels:
+    app: gitlab
+  name: gitlab-secret
+spec:
+  refreshInterval: {{ .Values.secretStore.refreshInterval }}
+  secretStoreRef:
+    name: {{ .Values.secretStore.name }}
+    kind: {{ .Values.secretStore.kind }}
+  target:
+    name: gitlab-secret
+    template:
+      engineVersion: v2
+      type: Opaque
+      data:
+        DB_PASS: {{ .Values.postgresql.dbPassword | quote }}
+        GITLAB_ROOT_PASSWORD: "{{ `{{ .root_password }}` }}"
+        GITLAB_SECRETS_DB_KEY_BASE: {{ .Values.gitlab.keyBase.db | quote }}
+        GITLAB_SECRETS_OTP_KEY_BASE: {{ .Values.gitlab.keyBase.otp | quote }}
+        GITLAB_SECRETS_SECRET_KEY_BASE: {{ .Values.gitlab.keyBase.secret | quote }}
+        SMTP_PASS: {{ .Values.gitlab.smtp.password | quote }}
+  data:
+    - secretKey: root_password
+      remoteRef:
+        key: {{ .Values.secretStore.vaultKey }}
+        property: root-password

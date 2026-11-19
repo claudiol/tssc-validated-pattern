@@ -1,0 +1,46 @@
+{{- $global := .Values.global | default dict }}
+{{- $domain := required "Set global.localClusterDomain" ($global.localClusterDomain | default "") }}
+{{- $argo := $global.vpArgoNamespace | default .Values.argocd.namespace }}
+{{- $host := printf "gitlab-%s.%s" .Values.gitlab.namespace $domain }}
+{{- range .Values.environments }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: spring-boot-example-{{ .name }}
+  namespace: {{ $argo }}
+  annotations:
+    # The imported values file's image tag does not exist until the first
+    # pipeline run, so these sit ImagePullBackOff on a fresh cluster. Ignoring
+    # their health keeps that from blocking the pattern.
+    argocd.argoproj.io/ignore-healthcheck: "true"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ $.Values.project }}
+  source:
+    repoURL: https://{{ $host }}/{{ $.Values.gitGroup }}/{{ $.Values.gitopsRepo }}.git
+    targetRevision: {{ $.Values.revision }}
+    path: {{ $.Values.chartPath }}
+    helm:
+      valueFiles:
+        - values.yaml
+        - {{ .valuesFile }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .namespace }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 30
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 2m
+    syncOptions:
+      - CreateNamespace=true
+      - RespectIgnoreDifferences=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}

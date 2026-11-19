@@ -1,0 +1,298 @@
+# Single-cluster supply-chain variant.
+#
+# Sync waves are annotations on this pattern Application. A later wave does not
+# start until the earlier wave is Healthy, so the numbers are a dependency
+# chain: operators and Vault, then Tekton, then Keycloak, then GitLab, then
+# Quay / RHTAS / RHTPA prerequisites, then RHTPA, then the example app.
+#
+# OpenShift Data Foundation, the bring-your-own Keycloak job, and the Lightwell
+# repository are off. Enabling ODF means flipping the namespace, the
+# subscription, and the application together, and the channel must match the
+# cluster's OpenShift minor. keycloak and keycloak-clients are mutually
+# exclusive. pipelineNamespace is fixed at tssc-app-ci because
+# pipelines/triggers/agentic-issue-triggers.yaml hardcodes that namespace.
+
+x-syncPolicy: &syncPolicy
+  automated:
+    prune: true
+    selfHeal: true
+  retry:
+    limit: 30
+    backoff:
+      duration: 5s
+      factor: 2
+      maxDuration: 2m
+  syncOptions:
+    - CreateNamespace=true
+    - RespectIgnoreDifferences=true
+    - SkipDryRunOnMissingResource=true
+
+clusterGroup:
+  name: ssc
+  targetCluster: in-cluster
+  namespaces:
+    vault:
+      operatorGroup: false
+    external-secrets-operator:
+      operatorGroup: true
+      targetNamespaces: []
+    external-secrets:
+      operatorGroup: false
+    tssc-app-ci:
+      operatorGroup: false
+    keycloak:
+      operatorGroup: true
+      targetNamespaces:
+        - keycloak
+    gitlab:
+      operatorGroup: false
+    quay-registry:
+      operatorGroup: false
+    trusted-artifact-signer:
+      operatorGroup: false
+    trusted-profile-analyzer:
+      operatorGroup: true
+      targetNamespaces:
+        - trusted-profile-analyzer
+    # Off with the odf subscription and the odf application. The monitoring
+    # label is required by the ODF operator when this is turned on.
+    openshift-storage:
+      operatorGroup: true
+      targetNamespaces:
+        - openshift-storage
+      disabled: true
+      labels:
+        openshift.io/cluster-monitoring: "true"
+    lightwell-repo:
+      operatorGroup: false
+      disabled: true
+
+  subscriptions:
+    eso:
+      name: openshift-external-secrets-operator
+      namespace: external-secrets-operator
+      channel: stable-v1
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    openshift-pipelines:
+      name: openshift-pipelines-operator-rh
+      namespace: openshift-operators
+      channel: latest
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    rhbk:
+      name: rhbk-operator
+      namespace: keycloak
+      channel: stable-v24
+      annotations:
+        argocd.argoproj.io/sync-wave: "4"
+    quay:
+      name: quay-operator
+      namespace: openshift-operators
+      channel: stable-3.13
+      annotations:
+        argocd.argoproj.io/sync-wave: "8"
+    rhtas:
+      name: rhtas-operator
+      namespace: openshift-operators
+      channel: stable
+      annotations:
+        argocd.argoproj.io/sync-wave: "8"
+    rhtpa:
+      name: rhtpa-operator
+      namespace: trusted-profile-analyzer
+      channel: stable-v3
+      annotations:
+        argocd.argoproj.io/sync-wave: "10"
+    odf:
+      name: odf-operator
+      namespace: openshift-storage
+      channel: stable-4.21
+      disabled: true
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+
+  argoProjects:
+    - ssc
+
+  applications:
+    vault:
+      name: vault
+      namespace: vault
+      argoProject: ssc
+      chart: hashicorp-vault
+      chartVersion: 0.1.*
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    openshift-external-secrets:
+      name: openshift-external-secrets
+      namespace: external-secrets
+      argoProject: ssc
+      chart: openshift-external-secrets
+      chartVersion: 0.0.*
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    pipelines:
+      name: pipelines
+      namespace: tssc-app-ci
+      argoProject: ssc
+      path: charts/pipelines
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "3"
+    tekton-tasks:
+      name: tekton-tasks
+      namespace: tssc-app-ci
+      argoProject: ssc
+      path: pipelines/tasks
+      kustomize: true
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "3"
+    tekton-config:
+      name: tekton-config
+      namespace: tssc-app-ci
+      argoProject: ssc
+      path: pipelines/config
+      kustomize: true
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "3"
+    tekton-pipelines:
+      name: tekton-pipelines
+      namespace: tssc-app-ci
+      argoProject: ssc
+      path: pipelines/pipelines
+      kustomize: true
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "4"
+      ignoreDifferences:
+        - group: tekton.dev
+          kind: Pipeline
+          jqPathExpressions:
+            - '.spec.params[] | select(.name == "gitops-url" or .name == "git-host") | .default'
+    tekton-triggers:
+      name: tekton-triggers
+      namespace: tssc-app-ci
+      argoProject: ssc
+      path: pipelines/triggers
+      kustomize: true
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "5"
+      ignoreDifferences:
+        - group: triggers.tekton.dev
+          kind: TriggerTemplate
+          jqPathExpressions:
+            - '.spec.params[] | select(.name == "image-registry") | .default'
+    keycloak:
+      name: keycloak
+      namespace: keycloak
+      argoProject: ssc
+      path: charts/keycloak
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "5"
+      ignoreDifferences:
+        - group: k8s.keycloak.org
+          kind: KeycloakRealmImport
+          jqPathExpressions:
+            - '.. | (.id, .containerId, .secret)? | strings'
+    keycloak-clients:
+      name: keycloak-clients
+      namespace: keycloak
+      argoProject: ssc
+      path: charts/keycloak-clients
+      disabled: true
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "5"
+    gitlab:
+      name: gitlab
+      namespace: gitlab
+      argoProject: ssc
+      path: charts/gitlab
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "8"
+    quay:
+      name: quay
+      namespace: quay-registry
+      argoProject: ssc
+      path: charts/quay
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "10"
+    rhtas:
+      name: rhtas
+      namespace: trusted-artifact-signer
+      argoProject: ssc
+      path: charts/rhtas
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "10"
+      ignoreDifferences:
+        - group: rhtas.redhat.com
+          kind: Securesign
+          name: securesign
+          namespace: trusted-artifact-signer
+          jsonPointers:
+            - /spec/ctlog
+            - /spec/fulcio/replicas
+            - /spec/rekor/maxRequestBodySize
+            - /spec/rekor/monitoring/tlog
+            - /spec/rekor/monitoring/tuf
+            - /spec/rekor/replicas
+            - /spec/rekor/searchIndex/tls
+            - /spec/trillian/database/provider
+            - /spec/trillian/database/tls
+            - /spec/trillian/database/uri
+            - /spec/trillian/maxRecvMessageSize
+            - /spec/trillian/server
+            - /spec/trillian/signer
+            - /spec/tsa/maxRequestBodySize
+            - /spec/tsa/replicas
+            - /spec/tuf/replicas
+    tpa-prerequisites:
+      name: tpa-prerequisites
+      namespace: trusted-profile-analyzer
+      argoProject: ssc
+      path: charts/tpa-prerequisites
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "10"
+    rhtpa:
+      name: rhtpa
+      namespace: trusted-profile-analyzer
+      argoProject: ssc
+      path: charts/rhtpa
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "15"
+    odf:
+      name: odf
+      namespace: openshift-storage
+      argoProject: ssc
+      path: charts/odf
+      disabled: true
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "0"
+    lightwell-repo:
+      name: lightwell-repo
+      namespace: lightwell-repo
+      argoProject: ssc
+      path: charts/lightwell-repo
+      disabled: true
+      syncPolicy: *syncPolicy
+    app-environments:
+      name: app-environments
+      namespace: openshift-gitops
+      argoProject: ssc
+      path: charts/app-environments
+      syncPolicy: *syncPolicy
+      annotations:
+        argocd.argoproj.io/sync-wave: "16"
