@@ -31,7 +31,9 @@
 #   ai-api-key                  the gpt-oss-120b-a5b endpoint key
 # -----------------------------------------------------------------------------
 vault:
-  address: ""
+  # In-cluster Vault installed by components/vault. Override on a cluster
+  # that ships its own.
+  address: http://vault.vault.svc.cluster.local:8200
   namespace: vault
   tokenSecretName: vault-token
   tokenSecretKey: token

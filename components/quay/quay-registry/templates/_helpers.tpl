@@ -37,7 +37,10 @@ behaviour that is the same everywhere.
 {{- if .Values.quay.host -}}
 {{- .Values.quay.host -}}
 {{- else -}}
-{{- $sub := required "Set global.cluster.subdomain (or quay.host) -- the registry hostname cannot be derived without it" .Values.global.cluster.subdomain -}}
+{{- $global := .Values.global | default dict }}
+{{- $cluster := (get $global "cluster") | default dict }}
+{{- $sub := (get $cluster "subdomain") | default ($global.localClusterDomain | default "") }}
+{{- $sub = required "Set global.cluster.subdomain or global.localClusterDomain" $sub -}}
 {{- printf "quay.%s" $sub -}}
 {{- end -}}
 {{- end }}

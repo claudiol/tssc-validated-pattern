@@ -121,7 +121,8 @@ realm name, so the signer and Keycloak cannot drift apart.
 {{- else -}}
 {{- $global := .Values.global | default dict }}
 {{- $cluster := (get $global "cluster") | default dict }}
-{{- $subdomain := required "Set global.cluster.subdomain (or oidc)" ((get $cluster "subdomain") | default "") }}
+{{- $subdomain := (get $cluster "subdomain") | default ($global.localClusterDomain | default "") }}
+{{- $subdomain = required "Set global.cluster.subdomain or global.localClusterDomain" $subdomain }}
 {{- printf "%s.%s/realms/%s" .Values.ssoHostPrefix $subdomain .Values.realm -}}
 {{- end -}}
 {{- end }}

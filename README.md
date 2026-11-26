@@ -15,20 +15,41 @@ Patched CVE packages are sourced from Red Hat Lightwell
 | Java Remediated | https://packages.redhat.com/lightwell/public-lightwell-demo/java/remediated/ |
 | Java OSV Advisories | https://packages.redhat.com/api/pulp-content/public-lightwell-demo/osv/java/remediated/ |
 
-## Layout (field-sourced content format)
+## Layout
 
-This repository follows the [field-sourced-content-template](https://github.com/rhpds/field-sourced-content-template)
-layout — the same structure as [sabre1041/x2a-fsc](https://github.com/sabre1041/x2a-fsc):
+This repository is a [Validated Pattern](https://validatedpatterns.io/).
+`./pattern.sh make install` renders `variants/tssc/values-tssc.yaml` through
+the clustergroup chart and commits that Application set to the cluster.
+Component charts stay under `components/`; the pattern points at them.
 
 ```
-bootstrap/     Helm chart rendering one Argo CD Application per component
-               (the RHDP deployer points Argo at path `bootstrap`)
-components/    One Helm chart per component, sourced from this same repo
-pipelines/     The Tekton layer: Tasks, Pipelines, the AI/agent-skills
-               config, container images and the Lightwell seed data
-agent-skills/  SKILL.md playbooks the AI agent tasks load
-RUNBOOK.md     What the deployer must provide, and how to verify the result
+pattern.sh              Validated Patterns installer
+values-global.yaml      Pattern-wide settings (secret loader disabled)
+variants/tssc/          The tssc clustergroup: namespaces and Applications
+components/             One Helm chart per component
+components/app-environments/
+                        The six GitLab-hosted environment Applications
+pipelines/              Tekton Tasks, Pipelines, config and triggers,
+                        each with a kustomization.yaml
+agent-skills/           SKILL.md playbooks the AI agent tasks load
+RUNBOOK.md              What the deployer must provide, and how to verify
 ```
+
+Operator Subscriptions stay inside the component charts. The pattern does
+not subscribe them again.
+
+## Install
+
+The cluster must already have OpenShift GitOps. From a checkout of this
+repo, logged in to the cluster:
+
+```
+./pattern.sh make install
+```
+
+That replaces the old `bootstrap/` Helm app-of-apps. An RHDP order form
+whose GitOps path is `bootstrap` will not install this branch until that
+catalog item points at the pattern instead.
 
 ## What the target cluster already provides
 
@@ -36,34 +57,27 @@ The install assumes the cluster ships, and installs none of:
 
 * **OpenShift GitOps** (Argo CD in `openshift-gitops`)
 * **Keycloak** — the `keycloak-clients` component provisions only the
-  tpa-* roles/scopes/clients into it
+  tpa-* roles/scopes/clients into the `backstage` realm
 * **ODF object storage** — NooBaa backs Quay and RHTPA's s3 mode
-* **Vault** — or set `vault.deploy: true` (the default) to have the install
-  bring its own single-node Vault; either way every credential is *generated
-  into* Vault at install time
-  (`vault-secrets` component) and pulled back out by External Secrets
-  Operator (`external-secrets` component); nothing is hand-created and no
-  credential is a Helm value
-* **an AI API key** for the `gpt-oss-120b-a5b` model (RHDP order form /
-  deployer-injected, or pre-loaded in Vault)
+* **Vault is installed by this pattern** (single-node, namespace `vault`).
+  `vault-secrets` generates every credential into Vault KV v2 at
+  `secret/tssc-validated-pattern/<name>`, and External Secrets reads them
+  back. Nothing is committed.
+* **an AI API key** for the `gpt-oss-120b-a5b` model. Pre-load Vault entry
+  `ai-api-key` before the pipelines need it. The pattern does not take the
+  key as a Helm value.
 
 
-## Provisioning via Red Hat Demo Platform Field Source Content
+## Cluster shape
 
-1. Order the **Field Sourced Content - OpenShift (Dedicated Clusters)** CI from [Red Hat Demo Platform](https://catalog.demo.redhat.com/catalog/babylon-catalog-prod?item=babylon-catalog-prod/published.ocp-field-asset.prod&utm_source=webapp&utm_medium=share-link).
-2. Select the following options:
+The demo is sized for the same cluster the RHDP order form used to request:
+
 * Cloud Provider: CNV
 * Cluster Size: Multinode
 * OpenShift Worker Count: 4
 * OpenShift Worker memory: 32Gi
 * OpenShift Worker CPU: 16
-* Existing GitOps Repo
-  * GitOps Repo: https://github.com/project-lightpath/tssc-validated-pattern (or a fork)
-  * GitOps Revision: main
-  * GitOps Path: bootstrap
-* Select "Enable LiteMaaS/MaaS API Keys (for AI/LLM demos)" (under "AI/LLM Configuration")
-  * Model: gpt-oss-120b-a5b
-  * Expiry: 30d
+* Model: gpt-oss-120b-a5b
 
 
 ## Quick Start  
@@ -73,10 +87,10 @@ The install assumes the cluster ships, and installs none of:
 ```
 $ oc get application -A
 NAMESPACE          NAME                       SYNC STATUS   HEALTH STATUS
+openshift-gitops   app-environments           Synced        Healthy
 openshift-gitops   artifactory                Synced        Healthy
-openshift-gitops   artifactory-chart          Synced        Healthy
+openshift-gitops   artifactory-extras         Synced        Healthy
 openshift-gitops   external-secrets           Synced        Healthy
-openshift-gitops   field-content              Synced        Healthy
 openshift-gitops   gitlab                     Synced        Healthy
 openshift-gitops   keycloak-clients           Synced        Healthy
 openshift-gitops   lightwell-java-demo-dev    Synced        Healthy

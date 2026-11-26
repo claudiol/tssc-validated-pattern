@@ -87,7 +87,8 @@ chart and the keycloak component cannot drift apart.
 {{- else -}}
 {{- $global := .Values.global | default dict }}
 {{- $cluster := (get $global "cluster") | default dict }}
-{{- $subdomain := required "Set global.cluster.subdomain (or oidc.issuerUrl)" ((get $cluster "subdomain") | default "") }}
+{{- $subdomain := (get $cluster "subdomain") | default ($global.localClusterDomain | default "") }}
+{{- $subdomain = required "Set global.cluster.subdomain, global.localClusterDomain, or oidc.issuerUrl" $subdomain }}
 {{- printf "https://%s.%s/realms/%s" .Values.oidc.ssoHostPrefix $subdomain .Values.oidc.realm -}}
 {{- end -}}
 {{- end }}

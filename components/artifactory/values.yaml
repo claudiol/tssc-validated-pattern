@@ -1,8 +1,8 @@
 # -----------------------------------------------------------------------------
-# OpenShift extras for the Artifactory OSS Application (rendered by
-# bootstrap/templates/artifactory.yaml, which sources the JFrog chart from
-# charts.jfrog.io -- a chart-repo source cannot carry our own manifests, so
-# they live here).
+# OpenShift extras for the Artifactory OSS Application. The JFrog chart is a
+# separate Application (charts.jfrog.io); a chart-repo source cannot carry
+# these manifests, so they live here. See chart-values.yaml for the JFrog
+# values and variants/tssc/values-tssc.yaml for the two Applications.
 #
 # What this chart renders:
 #   * the custom SCC (anyuid + RuntimeDefault seccomp) the JFrog pods need
@@ -17,8 +17,7 @@
 #     Secret (settings.xml mirroring every build through Artifactory) from
 #     the same Vault-backed admin password
 #
-# The JFrog chart itself is NOT here -- see bootstrap/templates/artifactory.yaml
-# for its valuesObject and the reasoning behind each.
+# The JFrog chart itself is NOT here. Its values are chart-values.yaml.
 # -----------------------------------------------------------------------------
 
 # Namespace the extras and the JFegg chart land in.

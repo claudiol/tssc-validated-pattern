@@ -1,0 +1,50 @@
+{{- $global := .Values.global | default dict }}
+{{- $domain := required "Set global.localClusterDomain" ($global.localClusterDomain | default "") }}
+{{- $host := printf "gitlab-%s.%s" .Values.gitlab.namespace $domain }}
+{{- $argoNs := $global.vpArgoNamespace | default "openshift-gitops" }}
+{{- $apps := list
+    (dict "prefix" "spring-boot-example" "spec" .Values.springBoot)
+    (dict "prefix" "lightwell-java-demo" "spec" .Values.lightwell) }}
+{{- range $apps }}
+{{- $spec := .spec }}
+{{- $prefix := .prefix }}
+{{- range $spec.environments }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: {{ printf "%s-%s" $prefix .name }}
+  namespace: {{ $argoNs }}
+  labels:
+    demo.redhat.com/application: tssc-validated-pattern
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ $.Values.project }}
+  source:
+    repoURL: https://{{ $host }}/{{ $spec.group }}/{{ $spec.repo }}.git
+    targetRevision: {{ $spec.revision }}
+    path: {{ $spec.chartPath }}
+    helm:
+      valueFiles:
+        - values.yaml
+        - {{ .valuesFile }}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: {{ .namespace }}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      limit: 30
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 2m
+    syncOptions:
+      - CreateNamespace=true
+      - RespectIgnoreDifferences=true
+      - SkipDryRunOnMissingResource=true
+{{- end }}
+{{- end }}

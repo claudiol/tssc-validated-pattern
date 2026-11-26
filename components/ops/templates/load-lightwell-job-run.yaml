@@ -24,8 +24,8 @@ spec:
       type: Opaque
       data:
         oidc_client_id: tpa-cli
-        tpa_url: {{ .Values.tpa.url | quote }}
-        oidc_issuer_url: {{ .Values.oidc.issuerUrl | quote }}
+        tpa_url: {{ .Values.tpa.url | default (printf "https://server-trusted-profile-analyzer.%s" (include "ops.domain" .)) | quote }}
+        oidc_issuer_url: {{ .Values.oidc.issuerUrl | default (printf "https://sso.%s/realms/backstage" (include "ops.domain" .)) | quote }}
         # The remoteRef'd value must be rendered in the template too:
         # ESO's default mergePolicy is Replace, which drops data[] entries
         # not present in the template.

@@ -2,9 +2,12 @@
 {{- $host := include "gitlab.host" . }}
 {{- $pipelineNs := .Values.pipeline.namespace }}
 {{- $pacUrl := "" }}
-{{- if .Values.cluster.subdomain }}
-{{- $pacUrl = printf "https://pipelines-as-code-controller-openshift-pipelines.%s" .Values.cluster.subdomain }}
+{{- $subdomain := include "gitlab.subdomain" . }}
+{{- if $subdomain }}
+{{- $pacUrl = printf "https://pipelines-as-code-controller-openshift-pipelines.%s" $subdomain }}
 {{- end }}
+{{- $repoUrl := include "gitlab.repoUrl" . }}
+{{- $revision := include "gitlab.revision" . }}
 # -----------------------------------------------------------------------------
 # GitLab seeding playbook, run once by job-gitlab-init.
 #
@@ -154,7 +157,7 @@ data:
             status_code: 200
           register: r_users
 
-{{- if .Values.gitops.repoUrl }}
+{{- if $repoUrl }}
 
         # ---- clone this repository for the application files --------------
         # The seeding Job reads the application and gitops source files from
@@ -164,9 +167,9 @@ data:
           ansible.builtin.shell: |
             set -e
             rm -rf /tmp/repo
-            git clone --quiet --depth 1 --branch {{ .Values.gitops.revision | default "main" }} \
-              {{ .Values.gitops.repoUrl }} /tmp/repo
-            echo "Cloned {{ .Values.gitops.repoUrl }} @ {{ .Values.gitops.revision | default "main" }} -> /tmp/repo"
+            git clone --quiet --depth 1 --branch {{ $revision }} \
+              {{ $repoUrl }} /tmp/repo
+            echo "Cloned {{ $repoUrl }} @ {{ $revision }} -> /tmp/repo"
           args:
             executable: /bin/bash
 {{- end }}
@@ -329,7 +332,7 @@ data:
             project_id: '{{ "{{" }} r_project_{{ $repo.name | replace "-" "_" }}.json.id {{ "}}" }}'
 {{- if and $repo.rewriteImageRepository ($repo.rewriteImageRepository.enabled | default false) }}
 {{- $rewrite := $repo.rewriteImageRepository }}
-{{- $targetRepo := printf "quay.%s/%s/%s" (required "Set cluster.subdomain" $root.Values.cluster.subdomain) $rewrite.quayOrganization $rewrite.component }}
+{{- $targetRepo := printf "quay.%s/%s/%s" (include "gitlab.subdomain" $root) $rewrite.quayOrganization $rewrite.component }}
 {{- $branch := $repo.defaultBranch | default "main" }}
 
         # ---- retarget the chart at this cluster's Quay ----------------------
@@ -1254,7 +1257,7 @@ data:
 {{- end }}
 {{- end }}
 
-{{- $quay := printf "quay.%s" (required "Set cluster.subdomain" .Values.cluster.subdomain) }}
+{{- $quay := printf "quay.%s" (include "gitlab.subdomain" .) }}
 
         # =================================================================
         # Agentic CVE analysis for every example application: the same run

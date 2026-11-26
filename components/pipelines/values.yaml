@@ -1,15 +1,16 @@
 # OpenShift Pipelines — Lightwell TSSC workshop
 # Required before RHACS Tasks / student .tekton PipelineRuns (Module 5).
-# Root App-of-Apps injects pipelines.* (see bootstrap).
+# The pattern injects global.localClusterDomain. deployer.domain overrides it.
+
+global:
+  localClusterDomain: apps.example.com
 
 argocd:
   namespace: openshift-gitops
 
-# Namespace the Tekton layer is installed into -- home of the
-# tekton-cluster-defaults Job and of the objects it patches. Set by
-# bootstrap (its top-level pipelineNamespace); empty in a standalone
-# render, which is fine because the Job is off by default there.
-pipelineNamespace: ""
+# Namespace the Tekton layer is installed into. Task RBAC and the trigger
+# ClusterRoleBinding hardcode this name, so it cannot change.
+pipelineNamespace: tssc-app-ci
 
 pipelines:
   # Chart-level gate (bootstrap Application only exists when components.pipelines.enabled)
@@ -149,7 +150,8 @@ platformDefaults:
 # standalone render of this chart has no domain, so it defaults off here.
 # -----------------------------------------------------------------------------
 clusterDefaults:
-  enabled: false
+  # Rewrites ai-agent-config and the gitops-cd param defaults after sync.
+  enabled: true
   # How long the Job waits for the Tekton-layer Applications (waves 4-5) to
   # produce ai-agent-config and the gitops-cd Pipelines before failing.
   # Generous on purpose: those Applications can fail their first syncs while

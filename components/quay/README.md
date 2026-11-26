@@ -111,7 +111,7 @@ minutes retrying, so on a cluster with no ODF at all a high limit turns a clear
 failure into an Application that sits Progressing for the rest of the day and
 blocks sync wave 15 behind it.
 
-Without ODF, set `components.quay.enabled: false` in `bootstrap` and give
+Without ODF, disable the `quay` Application in `variants/tssc/values-tssc.yaml` and give
 the pipelines an `output-image` on some other registry, plus a push secret you
 create yourself.
 

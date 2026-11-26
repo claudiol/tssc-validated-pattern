@@ -89,7 +89,7 @@ spec:
     {{- end }}
 
   oidc:
-    issuerUrl: {{ required "Set trustedProfileAnalyzer.oidc.issuerUrl" $t.oidc.issuerUrl | quote }}
+    issuerUrl: {{ include "rhtpa-operator.issuerUrl" . | quote }}
     clients:
       cli:
         clientId: {{ $t.oidc.cliClientId | quote }}

@@ -1,4 +1,14 @@
 {{/*
+Apps subdomain. deployer.domain wins; otherwise the pattern's
+global.localClusterDomain.
+*/}}
+{{- define "pipelines.domain" -}}
+{{- $global := .Values.global | default dict }}
+{{- $domain := .Values.deployer.domain | default ($global.localClusterDomain | default "") }}
+{{- required "Set deployer.domain or global.localClusterDomain" $domain }}
+{{- end }}
+
+{{/*
 Common labels for Pipelines chart resources.
 */}}
 {{- define "pipelines.labels" -}}

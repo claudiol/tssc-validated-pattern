@@ -38,6 +38,7 @@
 # -----------------------------------------------------------------------------
 
 global:
+  localClusterDomain: apps.example.com
   cluster:
     # Apps subdomain of the target cluster, e.g. apps.cluster-abcde.example.com.
     # No leading dot. The registry is published at quay.<subdomain>.
@@ -59,8 +60,7 @@ quay-registry:
     users: []
     pipeline:
       enabled: true
-      # Set by bootstrap from pipelineNamespace.
-      namespace: ""
+      namespace: tssc-app-ci
       organization: tssc
       robotName: remediation
   noobaa:

@@ -2,8 +2,7 @@
 
 Adapted from `ssc-demo-fp` commits `17b758e` and `7712272` for optional legacy
 demo deployment helpers. The current RHDP field-sourced deployment is documented
-in [`RUNBOOK.md`](../RUNBOOK.md) and remains owned by its `bootstrap/`
-Application. The `--apply` coordinator targets a separately configured legacy
+in [`RUNBOOK.md`](../RUNBOOK.md). Install is `./pattern.sh make install`. The `--apply` coordinator targets a separately configured legacy
 `ssc-demo` source and refuses to apply this repository's field-sourced layout.
 Running the cluster helper without flags is read-only. No helper changes the
 default StorageClass.
@@ -74,10 +73,10 @@ default `15m` per bootstrap/preparation stage. Health checks retain the optional
 ## Optional Full Deployment
 
 `ssc-demo-deploy.py` can coordinate the separately configured legacy `ssc-demo`
-source: GitOps bootstrap/preparation, Artifactory, ordered Applications,
-credentials, readiness, and remediation data. It is not the deployment command
-for this repository's RHDP field-sourced chart. It does not change AI
-configuration or start a smoke build unless requested.
+source: GitOps preparation, Artifactory, ordered Applications, credentials,
+readiness, and remediation data. It is not the deployment command for this
+repository. Install this repo with `./pattern.sh make install`. It does not
+change AI configuration or start a smoke build unless requested.
 
 ### Local Setup And Private Values
 

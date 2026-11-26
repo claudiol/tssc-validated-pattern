@@ -36,3 +36,5 @@ kind-integration-down:
 	 KIND_CLUSTER_NAME="$(KIND_CLUSTER_NAME)" \
 	 KIND_PROVIDER="$(KIND_PROVIDER)" \
 	 bash pipelines/tests/kind/bootstrap.sh down
+
+include Makefile-common

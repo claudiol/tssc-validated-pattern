@@ -20,9 +20,13 @@
 # everything else derives from it.
 # -----------------------------------------------------------------------------
 
+global:
+  # Stub so `helm template` works. The pattern overrides this with the
+  # cluster's apps domain.
+  localClusterDomain: apps.example.com
+
 cluster:
-  # Apps subdomain of the target cluster, e.g. apps.cluster-abcde.example.com.
-  # No leading dot. Required.
+  # Apps subdomain. Empty uses global.localClusterDomain.
   subdomain: ""
 
 # The GitOps repository the seeding Job clones to read application and

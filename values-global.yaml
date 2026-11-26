@@ -1,0 +1,26 @@
+---
+global:
+  pattern: tssc-validated-pattern
+  # values live in variants/<name>/, not beside values-global.yaml
+  vpNewFolderDir: true
+  singleArgoCD: true
+  options:
+    useCSV: false
+    syncPolicy: Automatic
+    installPlanApproval: Automatic
+  # The chart reads this path. Disabled so it does not unseal Vault or
+  # grant the imperative account exec into the vault namespace.
+  secretLoader:
+    disabled: true
+
+main:
+  variant: tssc
+  multiSourceConfig:
+    enabled: true
+    clusterGroupChartVersion: "0.9.*"
+
+# Credentials are generated in-cluster by components/vault-secrets and read
+# back through External Secrets. Kept at the root as well as under global,
+# because the installer and the chart do not read the same key.
+secretLoader:
+  disabled: true

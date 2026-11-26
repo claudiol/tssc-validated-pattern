@@ -289,7 +289,7 @@ spec:
           image: {{ .Values.chains.jobImage }}
           env:
             - name: CLUSTER_DOMAIN
-              value: {{ .Values.deployer.domain | quote }}
+              value: {{ include "pipelines.domain" . | quote }}
             - name: PIPELINE_NAMESPACE
               value: {{ .Values.pipelineNamespace | quote }}
             - name: AI_MODEL

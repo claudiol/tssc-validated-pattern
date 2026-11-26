@@ -78,8 +78,8 @@ class DeploymentSafetyTests(unittest.TestCase):
                     self.assertEqual(operation["sync"], {"revision": "fixed-revision", "prune": False})
 
     def test_manual_chart_keeps_rhtpa_ca_mount_opt_in(self):
-        values = deploy.load_yaml(ROOT / "bootstrap/values.yaml")
-        self.assertEqual(values["components"]["rhtpaPrerequisites"]["caConfigMap"], "")
+        values = deploy.load_yaml(ROOT / "components/rhtpa-prerequisites/values.yaml")
+        self.assertEqual(values["oidc"]["caConfigMap"], "")
 
     def test_coordinator_explicitly_supplies_ca_configmap_and_disables_orchestrator(self):
         self.instance.override = {}

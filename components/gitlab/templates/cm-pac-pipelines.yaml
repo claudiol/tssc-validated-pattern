@@ -1,5 +1,5 @@
 {{- $host := include "gitlab.host" . }}
-{{- $subdomain := required "Set cluster.subdomain" .Values.cluster.subdomain }}
+{{- $subdomain := include "gitlab.subdomain" . }}
 {{- $quay := printf "quay.%s" $subdomain }}
 {{- /* Application repo name -> its gitops repo routing. Derived from the
        gitops entries' rewriteImageRepository blocks (the single place the

@@ -478,6 +478,7 @@ class Deployment:
         require(not Path(base).is_absolute() and ".." not in Path(base).parts, "gitops.basePath must stay inside the source checkout")
         legacy_chart = source / base / "bootstrap-infra"
         field_chart = source / "bootstrap"
+        pattern_values = source / "variants" / "tssc" / "values-tssc.yaml"
         if (legacy_chart / "values.yaml").is_file():
             self.layout = "legacy"
             chart = legacy_chart
@@ -486,8 +487,15 @@ class Deployment:
             self.layout = "field-source"
             chart = field_chart
             component_base = source / "components"
+        elif (source / "values-global.yaml").is_file() and pattern_values.is_file():
+            self.layout = "pattern"
+            self.apps = []
+            self.components = {}
+            self.ns = "tssc-app-ci"
+            self.domain = self.override.get("deployer", {}).get("domain", "")
+            return
         else:
-            raise DeploymentError("Source must contain either bootstrap/values.yaml or automation/gitops/bootstrap-infra/values.yaml")
+            raise DeploymentError("Source must contain either variants/tssc/values-tssc.yaml, bootstrap/values.yaml, or automation/gitops/bootstrap-infra/values.yaml")
         chart_defaults = load_yaml(chart / "values.yaml")
         self.config = merge(chart_defaults, self.override)
         config = self.config
@@ -585,6 +593,10 @@ class Deployment:
 
     def show_plan(self):
         print("Plan only: no cluster access, remote-source verification, or resource changes.")
+        if self.layout == "pattern":
+            print("Install this repository with ./pattern.sh make install.")
+            print("This helper does not render or apply the Validated Patterns layout.")
+            return
         if self.layout == "legacy":
             print("1. Verify source/configuration, cluster identity/health, storage, and existing credentials.")
             print("2. Reuse/install GitOps; explicitly prepare demo controller privileges and memory.")
@@ -600,7 +612,26 @@ class Deployment:
 
     def cleanup_plan(self):
         """Inventory cleanup boundaries only; labels/tracking do not prove creation ownership."""
-        config = merge(load_yaml(ROOT / "bootstrap/values.yaml"), self.override)
+        values_path = ROOT / "bootstrap" / "values.yaml"
+        if values_path.is_file():
+            config = merge(load_yaml(values_path), self.override)
+        else:
+            config = merge({
+                "deployer": {"domain": ""},
+                "argocd": {"namespace": "openshift-gitops"},
+                "pipelineNamespace": "tssc-app-ci",
+                "keycloak": {"namespace": "keycloak"},
+                "vault": {"namespace": "vault"},
+                "components": {
+                    "externalSecrets": {
+                        "namespace": "external-secrets-operator",
+                        "controllerNamespace": "external-secrets",
+                    },
+                    "orchestrator": {"namespace": "automation-orchestrator-operator-system"},
+                    "gitlab": {"namespace": "gitlab"},
+                    "appEnvironments": {"environments": [], "lightwellEnvironments": {"environments": []}},
+                },
+            }, self.override)
         domain = config["deployer"]["domain"]
         require(valid_domain(domain), "Set deployer.domain before inspecting cleanup targets")
         self.oc("whoami")
@@ -1301,7 +1332,7 @@ def main(argv=None):
                 run(["git", "clone", "--quiet", "--depth", "1", "--branch", remote["revision"], remote["repoUrl"], str(source)], timeout=180)
                 deployment.prepare_source(source)
                 require(deployment.layout == "legacy",
-                        "--apply currently targets the configured legacy ssc-demo GitOps source; deploy the RHDP field-sourced layout through its bootstrap Application")
+                        "--apply currently targets the configured legacy ssc-demo GitOps source; install this repository with ./pattern.sh make install")
                 deployment.source_revision = run(["git", "-C", str(source), "rev-parse", "HEAD"]).strip()
                 deployment.deploy()
         return 0

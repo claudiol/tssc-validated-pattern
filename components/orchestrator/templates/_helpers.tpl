@@ -7,7 +7,9 @@ app.kubernetes.io/part-of: ssc-demo
 {{- end -}}
 
 {{- define "orchestrator.domain" -}}
-{{- required "Set domain to the cluster's apps subdomain" .Values.domain }}
+{{- $global := .Values.global | default dict }}
+{{- $domain := .Values.domain | default ($global.localClusterDomain | default "") }}
+{{- required "Set domain or global.localClusterDomain" $domain }}
 {{- end -}}
 
 {{/*

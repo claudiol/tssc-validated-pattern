@@ -1,0 +1,14 @@
+metadata_version: "1.0"
+name: tssc-validated-pattern
+description: Trusted Software Supply Chain demo on a single OpenShift cluster
+pattern_version: "1.0"
+display_name: TSSC Validated Pattern
+repo_url: https://github.com/project-lightpath/tssc-validated-pattern
+tier: sandbox
+extra_features:
+  hypershift_support: false
+  spoke_support: false
+variants:
+  - name: tssc
+    default: true
+    description: Single-cluster TSSC demo

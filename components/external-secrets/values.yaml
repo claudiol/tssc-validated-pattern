@@ -30,7 +30,9 @@ operator:
   source: redhat-operators
 
 vault:
-  server: ""
+  # In-cluster Vault installed by components/vault. Override on a cluster
+  # that ships its own.
+  server: http://vault.vault.svc.cluster.local:8200
   name: vault
   namespace: vault
   # Port of the Vault API listener (also used by the egress NetworkPolicy).

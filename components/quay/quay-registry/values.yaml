@@ -111,9 +111,8 @@ quay:
   pipeline:
     enabled: true
 
-    # Namespace the Tekton pipelines run in. Set by bootstrap from
-    # `pipelineNamespace`; leave empty to skip the whole robot/Secret step.
-    namespace: ""
+    # Namespace the Tekton pipelines run in.
+    namespace: tssc-app-ci
 
     # Organization the robot belongs to. Must appear in `organizations` above.
     organization: tssc
@@ -138,6 +137,12 @@ quay:
     # Tekton's ServiceAccount. The OpenShift Pipelines operator creates it in
     # every namespace; the job waits for it rather than assuming it exists.
     serviceAccount: pipeline
+
+# Vault path the quayadmin password is read from.
+vault:
+  kvMount: secret
+  pathPrefix: tssc-validated-pattern
+  secretStoreName: vault-cluster
 
 # NooBaa, i.e. the object storage backend behind `component.objectstorage`.
 #

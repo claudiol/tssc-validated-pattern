@@ -16,6 +16,7 @@
 nameOverride: ""
 
 global:
+  localClusterDomain: apps.example.com
   cluster:
     # Apps subdomain of the target cluster, e.g. apps.cluster-abcde.example.com.
     # Used to derive the OIDC issuer; must match the keycloak component.

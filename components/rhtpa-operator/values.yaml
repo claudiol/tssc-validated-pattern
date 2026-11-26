@@ -16,8 +16,11 @@
 #   oidc-tpa-cli    (Secret)  the tpa-cli client secret
 # =============================================================================
 
-# Apps subdomain, no leading dot. Set by bootstrap.
+# Apps subdomain. Empty uses global.localClusterDomain, which the pattern injects.
 domain: ""
+
+global:
+  localClusterDomain: apps.example.com
 
 namespace: trusted-profile-analyzer
 

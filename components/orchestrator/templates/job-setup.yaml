@@ -60,9 +60,9 @@ spec:
             - name: APP_PROJECT_PATH
               value: {{ .Values.gitlab.appProjectPath | quote }}
             - name: REPO_URL
-              value: {{ .Values.gitops.repoUrl | required "gitops.repoUrl must be set (bootstrap passes the Argo source repo)" | quote }}
+              value: {{ .Values.gitops.repoUrl | default ((.Values.global | default dict).repoURL) | required "Set gitops.repoUrl or global.repoURL" | quote }}
             - name: REVISION
-              value: {{ .Values.gitops.revision | required "gitops.revision must be set (bootstrap passes the Argo source revision)" | quote }}
+              value: {{ .Values.gitops.revision | default ((.Values.global | default dict).targetRevision) | default "main" | quote }}
             - name: ORCHESTRATION_PATH
               value: {{ .Values.gitops.orchestrationPath | quote }}
             - name: WORKER_K8S_SECRET

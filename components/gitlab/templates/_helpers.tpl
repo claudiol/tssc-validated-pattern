@@ -1,13 +1,36 @@
 {{/*
+Apps subdomain. An explicit cluster.subdomain wins; otherwise the pattern
+injects global.localClusterDomain.
+*/}}
+{{- define "gitlab.subdomain" -}}
+{{- $global := .Values.global | default dict }}
+{{- $sub := .Values.cluster.subdomain | default ($global.localClusterDomain | default "") }}
+{{- required "Set cluster.subdomain or global.localClusterDomain" $sub }}
+{{- end }}
+
+{{/*
+Pattern git repo the seeding job clones. bootstrap used to pass this; the
+pattern injects global.repoURL and global.targetRevision.
+*/}}
+{{- define "gitlab.repoUrl" -}}
+{{- $global := .Values.global | default dict }}
+{{- .Values.gitops.repoUrl | default ($global.repoURL | default "") }}
+{{- end }}
+
+{{- define "gitlab.revision" -}}
+{{- $global := .Values.global | default dict }}
+{{- .Values.gitops.revision | default ($global.targetRevision | default "main") }}
+{{- end }}
+
+{{/*
 Public GitLab hostname. Explicit `gitlab.host` wins; otherwise derive the name
-the OpenShift router assigns to the `gitlab` Route in this namespace, so a new
-cluster only has to set `cluster.subdomain`.
+the OpenShift router assigns to the `gitlab` Route in this namespace.
 */}}
 {{- define "gitlab.host" -}}
 {{- if .Values.gitlab.host -}}
 {{- .Values.gitlab.host -}}
 {{- else -}}
-{{- required "Set cluster.subdomain (or gitlab.host)" .Values.cluster.subdomain | printf "gitlab-%s.%s" .Release.Namespace -}}
+{{- printf "gitlab-%s.%s" .Release.Namespace (include "gitlab.subdomain" .) -}}
 {{- end -}}
 {{- end }}
 
@@ -19,7 +42,7 @@ the demo clones over HTTPS, so this is cosmetic.
 {{- if .Values.gitlab.ssh.host -}}
 {{- .Values.gitlab.ssh.host -}}
 {{- else -}}
-{{- required "Set cluster.subdomain (or gitlab.ssh.host)" .Values.cluster.subdomain | printf "gitlab-ssh-%s.%s" .Release.Namespace -}}
+{{- printf "gitlab-ssh-%s.%s" .Release.Namespace (include "gitlab.subdomain" .) -}}
 {{- end -}}
 {{- end }}
 

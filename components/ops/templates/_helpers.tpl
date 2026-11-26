@@ -1,3 +1,9 @@
+{{- define "ops.domain" -}}
+{{- $global := .Values.global | default dict }}
+{{- $domain := $global.localClusterDomain | default "" }}
+{{- required "Set global.localClusterDomain" $domain }}
+{{- end }}
+
 {{/*
 Common labels.
 */}}

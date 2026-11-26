@@ -36,6 +36,7 @@
 # =============================================================================
 
 global:
+  localClusterDomain: apps.example.com
   cluster:
     # Apps subdomain, no leading dot. Used to derive keycloakUrl and the
     # RHTPA console redirect URIs.
@@ -50,11 +51,9 @@ namespace: keycloak
 # router entirely (then set tlsVerify: false for its serving cert).
 keycloakUrl: ""
 
-# The realm to provision into -- the one your cluster's IdP already uses, NOT
-# necessarily `backstage`. This must match keycloak.realm in the bootstrap
-# bootstrap, which is what builds the issuer URL handed to RHTAS and
-# RHTPA.
-realm: sso
+# The realm to provision into. The demo's Keycloak clients, RHTAS and RHTPA
+# all use `backstage`.
+realm: backstage
 
 # Admin credentials. The Keycloak operator generates `keycloak-initial-admin`
 # with username/password keys; point this at whatever your install uses.
@@ -63,7 +62,8 @@ adminSecret:
   usernameKey: username
   passwordKey: password
 
-tlsVerify: true
+# The cluster Keycloak route uses the default ingress certificate.
+tlsVerify: false
 
 # Create <realm> if the cluster's Keycloak does not have it. The demo never
 # touches the realm the cluster's own login uses; on a Keycloak that only

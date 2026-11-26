@@ -1,0 +1,6 @@
+apiVersion: v2
+name: app-environments
+description: Argo CD Applications for the GitLab-hosted example apps
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

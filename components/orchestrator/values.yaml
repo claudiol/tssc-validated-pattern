@@ -12,8 +12,14 @@
 # cluster's GitLab and comment on the wrong instance's issues.
 # =============================================================================
 
-# Apps subdomain, no leading dot. Set by bootstrap.
+# Apps subdomain. Empty uses global.localClusterDomain, which the pattern injects.
 domain: ""
+
+global:
+  localClusterDomain: apps.example.com
+  # Stubs so `helm template` works. The pattern overrides both.
+  repoURL: https://github.com/project-lightpath/tssc-validated-pattern.git
+  targetRevision: main
 
 # The operator's system namespace -- also where the CR, Postgres, the worker
 # and everything else this chart deploys live (the operator bundle's own

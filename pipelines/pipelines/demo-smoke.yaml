@@ -15,7 +15,7 @@ spec:
   # design: Argo creates each Deployment from the imported gitops chart while
   # its image.tag is still the initial "latest", a tag nothing ever pushes --
   # CI publishes :<sha> tags and promotions bump the values files -- so the
-  # pods sit in ImagePullBackOff (see bootstrap/templates/app-environments.yaml).
+  # pods sit in ImagePullBackOff (see components/app-environments).
   # This pipeline closes that gap ONCE, at install time, so the demo opens on
   # a fully green board instead of six red environments:
   #

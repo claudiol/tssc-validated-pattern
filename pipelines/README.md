@@ -26,7 +26,7 @@ The repo uses two different Argo CD Application patterns:
 
 | Pattern | Directory | How Argo reads it | Used for |
 |---|---|---|---|
-| **Helm chart** | `bootstrap/` + `components/` | Argo renders the chart with Helm (values, templates, helpers), then applies the result | Infrastructure components (GitLab, Quay, RHTPA, Keycloak, Vault, ...) |
+| **Helm chart** | `components/` | Argo renders the chart with Helm (values, templates, helpers), then applies the result | Infrastructure components (GitLab, Quay, RHTPA, Keycloak clients, Vault, ...) |
 | **Plain YAML directory** | `pipelines/` | Argo applies the files directly — what's in git is byte-for-byte what runs | The Tekton layer (Tasks, Pipelines, ConfigMaps) |
 
 The split is deliberate:
@@ -38,25 +38,24 @@ The split is deliberate:
 - **Nothing to parameterize.** A Task's script doesn't need Helm values;
   it needs to be literal YAML. Wrapping it in a chart would add
   indirection with no benefit.
-- **The x2a-fsc layout** (which this repo follows) defines `bootstrap/`
-  and `components/` for the Helm layer; the Tekton resources don't fit
-  that pattern because they're the application layer the components
-  serve, not installable infrastructure.
+- **The component charts** live under `components/`. The Tekton resources
+  don't fit that pattern because they're the application layer the
+  components serve, not installable infrastructure.
 
 ## How it's wired in
 
-Four Argo CD Applications (rendered by the `bootstrap` chart) point at
-subdirectories of this directory:
+Four Argo CD Applications in `variants/tssc/values-tssc.yaml` point at
+subdirectories of this directory. Each directory has a `kustomization.yaml`
+(`kustomize: true` on the Application). `pipelines/config` leaves out
+`rhtpa-enable-importers-job.yaml` because the RHTPA chart already enables
+the importer.
 
 | Application | Wave | Source path | What it applies |
 |---|---|---|---|
-| `tekton-tasks` | 4 | `pipelines/tasks` | All 33 Task CRDs |
+| `tekton-tasks` | 4 | `pipelines/tasks` | The Task CRs |
 | `tekton-config` | 4 | `pipelines/config` | `ai-agent-config` + agent-skill ConfigMaps |
-| `tekton-pipelines` | 5 | `pipelines/pipelines` | All 11 Pipeline CRDs |
+| `tekton-pipelines` | 5 | `pipelines/pipelines` | The Pipeline CRs |
 | `tekton-triggers` | 5 | `pipelines/triggers` | The issue-comment EventListener |
-
-Each uses `directory: recurse: false` — Argo reads the directory as a
-flat list of YAML files and applies each one directly.
 
 At runtime, a PipelineRun (started by PaC, the EventListener, `tkn`, or
 another pipeline's `finally` task) resolves its Pipeline's `taskRef`

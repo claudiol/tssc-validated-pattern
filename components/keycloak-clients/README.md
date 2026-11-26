@@ -1,8 +1,7 @@
 # Bring-your-own-Keycloak
 
 Provisions the realm objects ssc-demo needs into a Keycloak that **already
-exists**, instead of installing one. Mutually exclusive with the `keycloak`
-component — `bootstrap` fails the render if both are enabled.
+exists**, instead of installing one. This repository does not install Keycloak.
 
 ## When you need it
 

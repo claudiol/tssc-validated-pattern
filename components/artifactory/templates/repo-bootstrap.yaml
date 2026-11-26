@@ -8,7 +8,7 @@
 #   etc/artifactory/artifactory.repository.config.import.json
 # and imports it when only the default repos exist. The JFrog Application
 # delivers this file via artifactory.artifactory.configMapName +
-# copyOnEveryStartup (see bootstrap/templates/artifactory.yaml).
+# copyOnEveryStartup (see chart-values.yaml).
 #
 # Defines two Lightwell REMOTE Maven proxies, a Maven Central proxy, and the
 # VIRTUAL Maven repos aggregating them. Builds mirror through

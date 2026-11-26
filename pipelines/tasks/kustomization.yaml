@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - acs-deploy-check.yaml
+  - acs-image-check.yaml
+  - acs-image-scan.yaml
+  - ai-analyze-cves.yaml
+  - ai-generate-tests-functional.yaml
+  - ai-generate-tests-integration.yaml
+  - ai-generate-tests-unit.yaml
+  - ai-remediate-dependency.yaml
+  - buildah-rhtap.yaml
+  - cleanup-app-under-test.yaml
+  - cleanup-test-namespace.yaml
+  - comment-test-evidence.yaml
+  - conforma-policy-check.yaml
+  - create-test-namespace.yaml
+  - deploy-app-image.yaml
+  - deploy-app-under-test.yaml
+  - git-clone.yaml
+  - gitops-bump-image.yaml
+  - init.yaml
+  - maven.yaml
+  - open-cve-issues.yaml
+  - open-pr-cve.yaml
+  - open-pr-tests.yaml
+  - reset-app-under-test.yaml
+  - rhtpa-remediation-report2.yaml
+  - rhtpa-vulnerability-analysis1.yaml
+  - show-sbom-rhdh.yaml
+  - start-gitops-cd-dev.yaml
+  - summmary.yaml
+  - update-deployment.yaml
+  - upload-sbom-to-rhtpa.yaml
+  - upload-sbom-to-trustification.yaml
+  - verify-commit.yaml
+  - wait-for-ci-build.yaml
+  - wait-for-registry.yaml
+  - wait-for-trustification.yaml

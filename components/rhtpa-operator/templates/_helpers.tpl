@@ -7,7 +7,17 @@ app.kubernetes.io/part-of: ssc-demo
 {{- end -}}
 
 {{- define "rhtpa-operator.domain" -}}
-{{- required "Set domain to the cluster's apps subdomain" .Values.domain }}
+{{- $global := .Values.global | default dict }}
+{{- $domain := .Values.domain | default ($global.localClusterDomain | default "") }}
+{{- required "Set domain or global.localClusterDomain" $domain }}
+{{- end -}}
+
+{{- define "rhtpa-operator.issuerUrl" -}}
+{{- if .Values.trustedProfileAnalyzer.oidc.issuerUrl -}}
+{{- .Values.trustedProfileAnalyzer.oidc.issuerUrl -}}
+{{- else -}}
+{{- printf "https://sso.%s/realms/%s" (include "rhtpa-operator.domain" .) (.Values.trustedProfileAnalyzer.oidc.realm | default "backstage") -}}
+{{- end -}}
 {{- end -}}
 
 {{/*

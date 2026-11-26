@@ -22,7 +22,10 @@ The cluster's apps subdomain. Required, because every URL below derives from
 it and Argo CD renders with no cluster connection to look it up.
 */}}
 {{- define "keycloak-clients.subdomain" -}}
-{{- required "Set global.cluster.subdomain" .Values.global.cluster.subdomain }}
+{{- $global := .Values.global | default dict }}
+{{- $cluster := (get $global "cluster") | default dict }}
+{{- $sub := (get $cluster "subdomain") | default ($global.localClusterDomain | default "") }}
+{{- required "Set global.cluster.subdomain or global.localClusterDomain" $sub }}
 {{- end }}
 
 {{/*

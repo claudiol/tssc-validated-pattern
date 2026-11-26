@@ -137,6 +137,7 @@ vault:
   secretStoreName: vault-cluster
 
 global:
+  localClusterDomain: apps.example.com
   cluster:
     # Apps subdomain of the target cluster, e.g. apps.cluster-abcde.example.com.
     subdomain: ""

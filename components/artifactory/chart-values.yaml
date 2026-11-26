@@ -1,0 +1,37 @@
+# Values for the upstream artifactory-oss chart (charts.jfrog.io).
+# Applied by the artifactory Application. The release name is the Application
+# name, so that Application must be named artifactory: the Route and the
+# ignoreDifferences entry both target Service/StatefulSet artifactory.
+#
+# adaptSecurityContext must stay disabled. The custom SCC's fsGroup is
+# RunAsAny, and the chart's OpenShift auto-detect would strip fsGroup and
+# crash the bundled PostgreSQL on a root-owned volume.
+global:
+  compatibility:
+    openshift:
+      adaptSecurityContext: disabled
+artifactory:
+  nginx:
+    enabled: false
+  postgresql:
+    enabled: true
+    auth:
+      username: artifactory
+      database: artifactory
+      existingSecret: artifactory-postgresql
+  serviceAccount:
+    create: true
+    name: artifactory
+  artifactory:
+    masterKeySecretName: artifactory-keys
+    joinKeySecretName: artifactory-keys
+    admin:
+      secret: artifactory-admin
+      dataKey: password
+    configMapName: artifactory-repo-bootstrap
+    copyOnEveryStartup:
+      - source: /artifactory_bootstrap/artifactory.repository.config.import.json
+        target: etc/artifactory/
+    persistence:
+      enabled: true
+      size: 20Gi

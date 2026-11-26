@@ -1,4 +1,4 @@
-{{- if .Values.gitops.repoUrl }}
+{{- if include "gitlab.repoUrl" . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

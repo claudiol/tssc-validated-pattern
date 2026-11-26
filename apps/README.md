@@ -32,4 +32,4 @@ application:
 ```
 
 4. If the application should have its own Argo CD environments, add entries
-   to `components.appEnvironments.environments` in `bootstrap/values.yaml`
+   to `components/app-environments/values.yaml`

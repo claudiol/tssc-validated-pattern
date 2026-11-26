@@ -23,6 +23,9 @@
 # before the data-loading Job starts.
 # -----------------------------------------------------------------------------
 
+global:
+  localClusterDomain: apps.example.com
+
 # Namespace for the prewarm DaemonSet (the pipeline namespace, where Tekton
 # steps run).
 pipelineNamespace: tssc-app-ci
